@@ -992,6 +992,9 @@ function saveLog() {
 var MAP = { map: null, layer: null, me: null, filter: { stage: '', type: '', staff: '' }, loading: null };
 var LEAFLET = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
 var CLUSTER = 'https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/';
+var MAPLIBRE = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/';
+var MAPLIBRE_LEAFLET = 'https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js';
+var ESRI_VT = 'https://basemaps.arcgis.com/arcgis/rest/services/World_Basemap_v2/VectorTileServer';
 function hasLoc(c) {
   return c.ViDo !== '' && c.KinhDo !== '' && c.ViDo != null && c.KinhDo != null && isFinite(Number(c.ViDo)) && isFinite(Number(c.KinhDo));
 }
@@ -1007,6 +1010,31 @@ function ensureLeaflet() {
     MAP.loading.catch(function () { MAP.loading = null; });
   }
   return MAP.loading;
+}
+function hasWebGL() {
+  try { var c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; }
+}
+/** Bản đồ Esri dạng vector (cùng màu với bản đồ đường phố Esri), bỏ lớp tên phường/xã, khu dân cư, quận/huyện cũ */
+function ensureVectorBase() {
+  if (MAP.vector) return MAP.vector;
+  if (!hasWebGL()) { MAP.vector = Promise.reject(new Error('no webgl')); MAP.vector.catch(function () {}); return MAP.vector; }
+  loadCss(MAPLIBRE + 'maplibre-gl.css');
+  var libs = (window.maplibregl ? Promise.resolve() : loadJs(MAPLIBRE + 'maplibre-gl.js'))
+    .then(function () { return window.L && L.maplibreGL ? null : loadJs(MAPLIBRE_LEAFLET); });
+  var style = fetch(ESRI_VT + '/resources/styles/root.json').then(function (r) { if (!r.ok) throw new Error('style'); return r.json(); })
+    .then(function (st) {
+      var HIDE = /^(Neighborhood|Admin2 area\/label)$/;
+      st.layers = st.layers.filter(function (l) { return !(l.type === 'symbol' && HIDE.test(l['source-layer'] || '')); });
+      st.sprite = ESRI_VT + '/resources/sprites/sprite';
+      st.glyphs = ESRI_VT + '/resources/fonts/{fontstack}/{range}.pbf';
+      Object.keys(st.sources).forEach(function (k) {
+        st.sources[k] = { type: 'vector', tiles: [ESRI_VT + '/tile/{z}/{y}/{x}.pbf'], maxzoom: 15 };
+      });
+      return st;
+    });
+  MAP.vector = Promise.all([style, libs]).then(function (x) { return x[0]; });
+  MAP.vector.catch(function () { MAP.vector = null; });
+  return MAP.vector;
 }
 function mapList() {
   var f = MAP.filter;
@@ -1037,11 +1065,17 @@ function renderMap() {
       drawMarkers(true);
     });
   });
-  ensureLeaflet().then(initMap, function () {
+  ensureLeaflet().then(function () {
+    // Thử nền vector tối đa 6 giây; không được thì dùng nền ảnh chỉ có tên đường
+    var vec;
+    try { vec = ensureVectorBase(); } catch (e) { vec = Promise.reject(e); }
+    var timeout = new Promise(function (ok) { setTimeout(function () { ok(null); }, 6000); });
+    return Promise.race([vec, timeout]).then(function (st) { initMap(st || null); }, function () { initMap(null); });
+  }, function () {
     $('map').innerHTML = '<div class="map-loading">Không tải được bản đồ. Kiểm tra kết nối mạng rồi mở lại.</div>';
   });
 }
-function initMap() {
+function initMap(vectorStyle) {
   if (S.tab !== 'map' || S.view || !$('map')) return;
   if (MAP.map) { MAP.map.remove(); MAP.map = null; }
   $('map').innerHTML = '';
@@ -1053,6 +1087,13 @@ function initMap() {
     maxZoom: 19, maxNativeZoom: 16, attribution: '© Esri, HERE, Garmin, OpenStreetMap'
   });
   var street = L.layerGroup([streetBase, roads()]);
+  var vectorLayer = null;
+  if (vectorStyle && window.L && L.maplibreGL) {
+    try {
+      vectorLayer = L.maplibreGL({ style: vectorStyle, attributionControl: false, interactive: false });
+      vectorLayer.getAttribution = function () { return '© Esri, HERE, Garmin, OpenStreetMap'; };
+    } catch (e) { vectorLayer = null; }
+  }
   // Dự phòng khi Esri không tải được (nền này vẫn có tên phường cũ)
   var streetEsri = L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {
     maxZoom: 19, subdomains: 'abc', attribution: '© OpenStreetMap France'
@@ -1061,14 +1102,16 @@ function initMap() {
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Ảnh vệ tinh © Esri' }),
     roads()
   ]);
-  MAP.map = L.map('map', { layers: [street], zoomControl: true }).setView([18.68, 105.68], 9); // mặc định: Nghệ An
-  var layersCtl = L.control.layers({ 'Bản đồ': street, 'Vệ tinh': sat }, null, { position: 'topright', collapsed: true }).addTo(MAP.map);
+  var mainLayer = vectorLayer || street;
+  MAP.map = L.map('map', { layers: [mainLayer], zoomControl: true, maxZoom: 19, minZoom: 5 }).setView([18.68, 105.68], 9); // mặc định: Nghệ An
+  MAP.baseKind = vectorLayer ? 'vector' : 'raster';
+  var layersCtl = L.control.layers({ 'Bản đồ': mainLayer, 'Vệ tinh': sat }, null, { position: 'topright', collapsed: true }).addTo(MAP.map);
   // Nếu bản đồ chính không tải được thì tự chuyển sang nguồn dự phòng
   var ok = 0, bad = 0, switched = false;
   streetBase.on('tileload', function () { ok++; });
   streetBase.on('tileerror', function () {
     bad++;
-    if (!switched && ok === 0 && bad >= 3 && MAP.map) {
+    if (!switched && ok === 0 && bad >= 3 && MAP.map && !vectorLayer) {
       switched = true;
       MAP.map.removeLayer(street); streetEsri.addTo(MAP.map);
       layersCtl.removeLayer(street); layersCtl.addBaseLayer(streetEsri, 'Bản đồ');
