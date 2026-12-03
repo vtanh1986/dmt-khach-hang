@@ -118,6 +118,7 @@
   .tl .it:before{content:"";position:absolute;left:-21px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--sun);border:2px solid #fff}
   .tl .it.sys:before{background:#cbd5e1}
   .tl .it.pending{opacity:.6}
+  .saving-note{background:var(--sun-l);color:var(--sun-d);border-radius:10px;padding:11px 14px;margin:0 0 10px;font-size:14px;font-weight:600;text-align:center}
   .tl .meta{font-size:12px;color:var(--muted)}
   .tl .body{white-space:pre-wrap}
   .back{margin-bottom:8px}
@@ -573,7 +574,7 @@ function startApp() {
 }
 var syncing = false;
 function syncNow() {
-  if (syncing || !S.token) return Promise.resolve();
+  if (syncing || !S.token || S.pendingSaves > 0) return Promise.resolve();
   syncing = true;
   return call('bootstrap', {}, { silent: true }).then(function (res) {
     syncing = false;
@@ -638,7 +639,7 @@ function custCard(c) {
   }
   var place = c.TinhThanh || c.DiaChi || '';
   return '<div class="card cust" data-act="open" data-id="' + esc(c.MaKH) + '">' +
-    '<div class="r1"><div class="nm">' + (c.LoaiKH === BIZ ? '🏭 ' : '🏠 ') + esc(custName(c)) + '</div>' +
+    '<div class="r1"><div class="nm">' + (c._pending ? '⏳ ' : '') + (c.LoaiKH === BIZ ? '🏭 ' : '🏠 ') + esc(custName(c)) + '</div>' +
     '<span class="badge ' + stageClass(c.GiaiDoan) + '">' + esc(c.GiaiDoan) + '</span></div>' +
     '<div class="r2">📞 ' + esc(c.SoDienThoai) + (c.LoaiKH === BIZ && c.HoTen ? ' · ' + esc(c.HoTen) : '') + (place ? ' · ' + esc(place) : '') + '</div>' +
     ((due || S.user.role === 'admin') ? '<div class="r3">' + due + (S.user.role === 'admin' ? (due ? ' · ' : '') + '👤 ' + esc(staffName(c.NhanVienPhuTrach)) : '') + '</div>' : '') +
@@ -804,13 +805,14 @@ function renderDetail() {
     '<a class="btn" href="tel:' + esc(digits(c.SoDienThoai)) + '" target="_top"><span class="ic">📞</span>Gọi</a>' +
     '<a class="btn" href="https://zalo.me/' + esc(zalo) + '" target="_blank" rel="noopener"><span class="ic">💬</span>Zalo</a>' +
     (map ? '<a class="btn" href="' + esc(map) + '" target="_blank" rel="noopener"><span class="ic">🗺️</span>Bản đồ</a>' : '<span class="btn" style="opacity:.4"><span class="ic">🗺️</span>Bản đồ</span>') +
-    '<button class="btn" data-act="edit"><span class="ic">✏️</span>Sửa</button></div></div>' +
-    '<button class="btn primary block" style="margin:0 0 10px" data-act="logForm">📝 Ghi chăm sóc / chuyển giai đoạn</button>' +
+    '<button class="btn" data-act="' + (c._pending ? 'pendingNote' : 'edit') + '"><span class="ic">✏️</span>Sửa</button></div></div>' +
+    (c._pending ? '<div class="saving-note">⏳ Đang lưu lên máy chủ… bạn vẫn có thể xem, sửa và ghi chép sau khi lưu xong.</div>' :
+    '<button class="btn primary block" style="margin:0 0 10px" data-act="logForm">📝 Ghi chăm sóc / chuyển giai đoạn</button>') +
     '<div class="card"><div class="kv">' + kv + '</div></div>' +
     '</div><div class="detail-side">' +
     '<h3 class="tl-title">Lịch sử chăm sóc' + (logsLoading ? '' : ' (' + logs.length + ')') + '</h3>' +
     (logsLoading ? '<div class="empty">Đang tải lịch sử…</div>' : tl ? '<div class="tl">' + tl + '</div>' : '<div class="empty">Chưa có ghi chép nào.</div>') +
-    (admin ? '<button class="btn danger block" data-act="delete">🗑️ Xóa khách hàng này</button>' : '') +
+    (admin && !c._pending ? '<button class="btn danger block" data-act="delete">🗑️ Xóa khách hàng này</button>' : '') +
     '</div></div>';
 }
 
@@ -925,12 +927,58 @@ function saveForm() {
   if (!d.HoTen) { toast('Vui lòng nhập họ tên', 'err'); return; }
   if (!digits(d.SoDienThoai)) { toast('Vui lòng nhập số điện thoại', 'err'); return; }
   if (!isNew) d.MaKH = S.editing.MaKH;
-  safe(call('saveCustomer', d).then(function (res) {
-    upsertLocal(res.customer); S.logs[res.customer.MaKH] = res.logs; saveCache();
-    S.detail = res; S.view = 'detail'; S.editing = null;
-    toast(isNew ? 'Đã thêm khách hàng ' + res.customer.MaKH : 'Đã lưu thay đổi', 'ok');
-    render(); scrollTop();
-  }));
+  // Kiểm tra trùng số điện thoại ngay trên máy (máy chủ vẫn kiểm tra lại)
+  var ph = normPhone(d.SoDienThoai);
+  if (!/^0\d{8,10}$/.test(ph)) { toast('Số điện thoại không hợp lệ (9–11 số, bắt đầu bằng 0)', 'err'); return; }
+  var dup = S.customers.filter(function (c) { return c.MaKH !== d.MaKH && !c._failed && normPhone(c.SoDienThoai) === ph; })[0];
+  if (dup) { toast('Số ' + ph + ' đã có ở khách "' + custName(dup) + '" (' + dup.MaKH + ')', 'err'); return; }
+
+  // Hiện ngay trên màn hình, máy chủ lưu ở nền
+  var now = new Date(), nowStr = todayStr(now) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+  var prev = isNew ? null : JSON.parse(JSON.stringify(S.editing));
+  var key = isNew ? 'TMP' + Date.now() : d.MaKH;
+  var local = Object.assign({}, prev || {}, d, {
+    MaKH: key, SoDienThoai: ph, NgayCapNhat: nowStr, _pending: true,
+    GiaiDoan: d.GiaiDoan || S.cfg.GiaiDoan[0],
+    NhanVienPhuTrach: (S.user.role === 'admin' && d.NhanVienPhuTrach) ? d.NhanVienPhuTrach : (prev ? prev.NhanVienPhuTrach : S.user.email)
+  });
+  if (isNew) { local.NgayTao = nowStr; local.NguoiTao = S.user.email; }
+  if (local.GiaiDoan !== rejectStage()) local.LyDoTuChoi = '';
+  var prevCustomer = isNew ? null : S.customers.filter(function (c) { return c.MaKH === key; })[0];
+  upsertLocal(local);
+  if (isNew) S.logs[key] = [];
+  S.detail = { customer: local, logs: S.logs[key] || [] }; S.view = 'detail'; S.editing = null;
+  render(); scrollTop();
+  S.pendingSaves = (S.pendingSaves || 0) + 1;
+  call('saveCustomer', d, { silent: true }).then(function (res) {
+    S.pendingSaves--;
+    var c = res.customer, ma = c.MaKH;
+    if (isNew) S.customers = S.customers.filter(function (x) { return x.MaKH !== key; });
+    upsertLocal(c);
+    if (res.logs) S.logs[ma] = res.logs;
+    else S.logs[ma] = (res.newLogs || []).concat(S.logs[ma] || (isNew ? [] : S.logs[key]) || []);
+    if (isNew) delete S.logs[key];
+    saveCache();
+    if (S.view === 'detail' && S.detail && S.detail.customer.MaKH === key) { S.detail = { customer: c, logs: S.logs[ma] }; renderDetail(); }
+    else if (!S.view) refreshViewAfterSync();
+    toast(isNew ? 'Đã thêm khách hàng ' + ma : 'Đã lưu thay đổi', 'ok');
+  }, function (e) {
+    S.pendingSaves--;
+    // Hoàn tác và mở lại form với dữ liệu đã nhập để sửa
+    if (isNew) { S.customers = S.customers.filter(function (x) { return x.MaKH !== key; }); delete S.logs[key]; }
+    else if (prevCustomer) upsertLocal(prevCustomer);
+    var m = errMsg(e);
+    if (m.indexOf('AUTH_REQUIRED') >= 0) return;
+    closeModal();
+    S.editing = Object.assign({}, prev || {}, d); if (isNew) delete S.editing.MaKH;
+    S.formType = d.LoaiKH; S.view = 'form'; render(); scrollTop();
+    toast('Chưa lưu được: ' + m, 'err');
+  });
+}
+function normPhone(p) {
+  var x = digits(p);
+  if (x.indexOf('84') === 0 && x.length >= 11) x = '0' + x.slice(2);
+  return x;
 }
 
 /* ============================================================
@@ -974,11 +1022,16 @@ function saveLog() {
     NgayLienHeTiep: d.NgayHenTiep, NgayCapNhat: nowStr });
   upsertLocal(newC); S.logs[ma] = [temp].concat(prevLogs);
   S.detail = { customer: newC, logs: S.logs[ma] }; closeModal(); render();
+  S.pendingSaves = (S.pendingSaves || 0) + 1;
   call('addLog', d, { silent: true }).then(function (res) {
-    upsertLocal(res.customer); S.logs[ma] = res.logs; saveCache();
-    if (S.view === 'detail' && S.detail && S.detail.customer.MaKH === ma) { S.detail = res; renderDetail(); }
+    S.pendingSaves--;
+    upsertLocal(res.customer);
+    S.logs[ma] = res.logs ? res.logs : [res.log].concat((S.logs[ma] || []).filter(function (l) { return l !== temp; }));
+    saveCache();
+    if (S.view === 'detail' && S.detail && S.detail.customer.MaKH === ma) { S.detail = { customer: res.customer, logs: S.logs[ma] }; renderDetail(); }
     toast('Đã lưu ghi chép', 'ok');
   }, function (e) {
+    S.pendingSaves--;
     upsertLocal(prevC); S.logs[ma] = prevLogs;
     if (S.view === 'detail' && S.detail && S.detail.customer.MaKH === ma) { S.detail = { customer: prevC, logs: prevLogs }; renderDetail(); }
     var m = errMsg(e);
@@ -1232,6 +1285,7 @@ var ACTIONS = {
   open: function (ds) { openCustomer(ds.id); },
   back: function () { S.view = null; render(); },
   stage: function (ds) { S.filter = { q: '', stage: ds.stage, type: '', sched: '', staff: '' }; setTab('list'); },
+  pendingNote: function () { toast('Đang lưu, vui lòng đợi vài giây…'); },
   showNoLoc: function () { S.filter = { q: '', stage: '', type: '', sched: 'noloc', staff: '' }; setTab('list'); },
   locateMe: function () { locateMe(); },
   showNoSched: function () { S.filter = { q: '', stage: '', type: '', sched: 'none', staff: '' }; setTab('list'); },

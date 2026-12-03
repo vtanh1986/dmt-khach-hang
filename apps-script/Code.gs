@@ -472,19 +472,21 @@ function saveCustomer_(user, d) {
     merged.NgayCapNhat = now;
 
     const row = headers.map(function (h) { return toCell_(h, merged[h]); });
+    const newLogs = [];
     if (isNew) {
-      sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length).setValues([row]);
-      appendLog_({ MaKH: merged.MaKH, HinhThuc: 'Hệ thống', NoiDung: 'Tạo khách hàng mới', GiaiDoanSau: merged.GiaiDoan, NguoiGhi: user.email });
+      sh.appendRow(row);
+      newLogs.push(appendLog_({ MaKH: merged.MaKH, HinhThuc: 'Hệ thống', NoiDung: 'Tạo khách hàng mới', GiaiDoanSau: merged.GiaiDoan, NguoiGhi: user.email }));
     } else {
       sh.getRange(rec._row, 1, 1, headers.length).setValues([row]);
       if (rec.GiaiDoan !== merged.GiaiDoan) {
-        appendLog_({ MaKH: merged.MaKH, HinhThuc: 'Hệ thống', NoiDung: 'Đổi giai đoạn: ' + rec.GiaiDoan + ' → ' + merged.GiaiDoan, GiaiDoanSau: merged.GiaiDoan, NguoiGhi: user.email });
+        newLogs.push(appendLog_({ MaKH: merged.MaKH, HinhThuc: 'Hệ thống', NoiDung: 'Đổi giai đoạn: ' + rec.GiaiDoan + ' → ' + merged.GiaiDoan, GiaiDoanSau: merged.GiaiDoan, NguoiGhi: user.email }));
       }
       if (normEmail_(rec.NhanVienPhuTrach) !== merged.NhanVienPhuTrach) {
-        appendLog_({ MaKH: merged.MaKH, HinhThuc: 'Hệ thống', NoiDung: 'Chuyển phụ trách: ' + rec.NhanVienPhuTrach + ' → ' + merged.NhanVienPhuTrach, NguoiGhi: user.email });
+        newLogs.push(appendLog_({ MaKH: merged.MaKH, HinhThuc: 'Hệ thống', NoiDung: 'Chuyển phụ trách: ' + rec.NhanVienPhuTrach + ' → ' + merged.NhanVienPhuTrach, NguoiGhi: user.email }));
       }
     }
-    return { customer: pub_(merged), logs: logsFor_(merged.MaKH) };
+    // Chỉ trả các ghi chép mới (giao diện đã có lịch sử cũ) — đỡ phải đọc cả bảng ChamSoc
+    return { customer: pub_(merged), newLogs: newLogs.reverse() };
   } finally {
     lock.releaseLock();
   }
@@ -494,7 +496,7 @@ function deleteCustomer_(user, ma) {
   requireAdmin_(user);
   const lock = getLock_();
   try {
-    const rec = findCustomer_(ma);
+    const rec = findCustomerFast_(ma);
     updateCells_(SHEET.CUSTOMERS, rec._row, { DaXoa: true, NgayCapNhat: nowStr_() });
     return { ok: true };
   } finally {
@@ -507,7 +509,7 @@ function addLog_(user, d) {
   const cfg = getConfig_();
   const lock = getLock_();
   try {
-    const rec = findCustomer_(d.MaKH);
+    const rec = findCustomerFast_(d.MaKH);
     checkOwn_(user, rec);
     const noiDung = String(d.NoiDung || '').trim().slice(0, 3000);
     if (!noiDung) throw new Error('Vui lòng nhập nội dung chăm sóc.');
@@ -520,7 +522,7 @@ function addLog_(user, d) {
       if (!lyDo) throw new Error('Vui lòng chọn lý do từ chối.');
     }
 
-    appendLog_({
+    const log = appendLog_({
       MaKH: rec.MaKH,
       HinhThuc: String(d.HinhThuc || '').trim().slice(0, 100),
       NoiDung: noiDung,
@@ -533,7 +535,7 @@ function addLog_(user, d) {
     const upd = { GiaiDoan: newStage, LyDoTuChoi: lyDo, NgayLienHeTiep: nextDate, NgayCapNhat: nowStr_() };
     updateCells_(SHEET.CUSTOMERS, rec._row, upd);
     const customer = pub_(Object.assign({}, rec, upd));
-    return { customer: customer, logs: logsFor_(rec.MaKH) };
+    return { customer: customer, log: log };
   } finally {
     lock.releaseLock();
   }
@@ -544,8 +546,10 @@ function appendLog_(o) {
   const headers = headerRow_(sh);
   o.MaCS = nextId_('CS', 6);
   o.Ngay = o.Ngay || nowStr_();
-  const row = headers.map(function (h) { return toCell_(h, o[h]); });
-  sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length).setValues([row]);
+  sh.appendRow(headers.map(function (h) { return toCell_(h, o[h]); }));
+  const out = {};
+  headers.forEach(function (h) { out[h] = o[h] === undefined ? '' : o[h]; });
+  return out;
 }
 
 // ---------- QUẢN LÝ NGƯỜI DÙNG (danh sách email được phép) ----------
@@ -609,10 +613,14 @@ function sheet_(name) {
   return sh;
 }
 
+const _hdr = {};
 function headerRow_(sh) {
+  const key = sh.getName();
+  if (_hdr[key]) return _hdr[key];
   const lastCol = sh.getLastColumn();
   if (lastCol === 0) return [];
-  return sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); });
+  _hdr[key] = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); });
+  return _hdr[key];
 }
 
 function readTable_(name) {
@@ -681,10 +689,38 @@ function toCell_(h, v) {
 function updateCells_(sheetName, row, obj) {
   const sh = sheet_(sheetName);
   const headers = headerRow_(sh);
-  Object.keys(obj).forEach(function (k) {
-    const col = headers.indexOf(k) + 1;
-    if (col > 0) sh.getRange(row, col).setValue(toCell_(k, obj[k]));
+  const keys = Object.keys(obj).filter(function (k) { return headers.indexOf(k) >= 0; });
+  if (keys.length === 1) {
+    sh.getRange(row, headers.indexOf(keys[0]) + 1).setValue(toCell_(keys[0], obj[keys[0]]));
+    return;
+  }
+  // Nhiều ô: đọc dòng 1 lần, sửa, ghi lại 1 lần (nhanh hơn ghi từng ô)
+  const range = sh.getRange(row, 1, 1, headers.length);
+  const vals = range.getValues()[0].map(function (v, j) {
+    const h = headers[j];
+    if (keys.indexOf(h) >= 0) return toCell_(h, obj[h]);
+    return toCell_(h, normalize_(h, v));
   });
+  range.setValues([vals]);
+}
+
+/** Tìm 1 khách theo mã bằng công cụ tìm kiếm của Sheet (không phải đọc cả bảng). */
+function findCustomerFast_(ma) {
+  const sh = sheet_(SHEET.CUSTOMERS);
+  const headers = headerRow_(sh);
+  const col = headers.indexOf('MaKH') + 1;
+  const last = sh.getLastRow();
+  if (ma && col > 0 && last >= 2) {
+    const cells = sh.getRange(2, col, last - 1, 1).createTextFinder(String(ma)).matchEntireCell(true).findAll();
+    for (let i = 0; i < cells.length; i++) {
+      const row = cells[i].getRow();
+      const vals = sh.getRange(row, 1, 1, headers.length).getValues()[0];
+      const o = { _row: row };
+      headers.forEach(function (h, j) { if (h) o[h] = normalize_(h, vals[j]); });
+      if (o.MaKH === ma && !isTrue_(o.DaXoa)) return o;
+    }
+  }
+  throw new Error('Không tìm thấy khách hàng ' + ma + '.');
 }
 
 function cleanVal_(f, v) {
