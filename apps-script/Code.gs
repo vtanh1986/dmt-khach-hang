@@ -326,6 +326,10 @@ function api(token, action, data) {
     case 'addLog': return addLog_(user, data);
     case 'listUsers': requireAdmin_(user); return listUsers_();
     case 'saveUser': requireAdmin_(user); return saveUser_(user, data);
+    case 'checkDup': return checkDup_(user, data);
+    case 'listDupPairs': requireAdmin_(user); return listDupPairs_();
+    case 'ignoreDup': requireAdmin_(user); return ignoreDup_(data.a, data.b);
+    case 'mergeCustomers': requireAdmin_(user); return mergeCustomers_(user, data.keep, data.remove);
     case 'logout':
       PropertiesService.getScriptProperties().deleteProperty('S_' + sha256_(token));
       return { ok: true };
@@ -443,14 +447,19 @@ function saveCustomer_(user, d) {
       merged.LyDoTuChoi = '';
     }
 
-    // Chống trùng số điện thoại giữa các nhân viên
-    const dup = all.filter(function (c) {
-      return !isTrue_(c.DaXoa) && c.MaKH !== d.MaKH && normPhone_(c.SoDienThoai) === merged.SoDienThoai;
-    })[0];
-    if (dup) {
-      const owner = (findUser_(dup.NhanVienPhuTrach) || {}).HoTen || dup.NhanVienPhuTrach;
-      throw new Error('Số ' + merged.SoDienThoai + ' đã có ở khách "' + (dup.TenDoanhNghiep || dup.HoTen) +
-        '" (' + dup.MaKH + ', phụ trách: ' + owner + ').');
+    // Chống trùng: cùng số điện thoại thì chặn; gần trùng thì hỏi lại người dùng
+    const keyChanged = isNew || ['SoDienThoai', 'Zalo', 'HoTen', 'TenDoanhNghiep', 'DiaChi', 'ViDo', 'KinhDo'].some(function (f) {
+      return String(rec[f] == null ? '' : rec[f]) !== String(merged[f] == null ? '' : merged[f]);
+    });
+    if (keyChanged) {
+      const found = dupCandidates_(Object.assign({}, merged, { MaKH: d.MaKH || '' }), all);
+      if (found.exact.length) {
+        const x = found.exact[0];
+        throw new Error('Số ' + merged.SoDienThoai + ' đã có ở khách "' + x.name + '" (' + x.MaKH + ', phụ trách: ' + x.owner + ').');
+      }
+      if (found.similar.length && !d.XacNhanTrung) {
+        throw new Error('SIMILAR::' + JSON.stringify(hideOthers_(user, found.similar.slice(0, 5))));
+      }
     }
 
     // Người phụ trách: admin được giao cho người khác, nhân viên thì luôn là chính mình
@@ -742,9 +751,17 @@ function cleanVal_(f, v) {
 
 function normEmail_(e) { return String(e || '').trim().toLowerCase(); }
 
+// Đầu số di động cũ 11 số đã đổi sang 10 số (năm 2018)
+const OLD_MOBILE_PREFIX = {
+  '0162': '032', '0163': '033', '0164': '034', '0165': '035', '0166': '036', '0167': '037', '0168': '038', '0169': '039',
+  '0120': '070', '0121': '079', '0122': '077', '0126': '076', '0128': '078',
+  '0123': '083', '0124': '084', '0125': '085', '0127': '081', '0129': '082',
+  '0186': '056', '0188': '058', '0199': '059'
+};
 function normPhone_(p) {
   let d = String(p || '').replace(/\D/g, '');
   if (d.indexOf('84') === 0 && d.length >= 11) d = '0' + d.slice(2);
+  if (d.length === 11 && OLD_MOBILE_PREFIX[d.slice(0, 4)]) d = OLD_MOBILE_PREFIX[d.slice(0, 4)] + d.slice(4);
   return d;
 }
 
@@ -812,6 +829,195 @@ function getLock_() {
 function sha256_(s) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)
     .map(function (b) { return ((b + 256) % 256).toString(16).padStart(2, '0'); }).join('');
+}
+
+// ============================================================
+//  CHỐNG TRÙNG KHÁCH HÀNG
+// ============================================================
+function fold_(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
+}
+/** Tên rút gọn để so sánh: bỏ dấu, bỏ xưng hô (anh, chị, cô, chú...), bỏ khoảng trắng */
+function nameKey_(s) {
+  let x = fold_(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  x = x.replace(/^(anh|chi|co|chu|bac|ong|ba|em|cu|thay|a|c)\s+/, '');
+  x = x.replace(/^(cong ty|cty|doanh nghiep|dntn|htx)\s+(tnhh|co phan|cp)?\s*/, '');
+  return x.replace(/\s/g, '');
+}
+/** Địa chỉ rút gọn: bỏ dấu, bỏ các chữ "số, nhà, đường, phố, thôn, xóm, khối, tổ..." */
+function addrKey_(s) {
+  return fold_(s).replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\b(so|nha|duong|pho|ngo|ngach|hem|kiet|thon|xom|khoi|to|ap|ban|lang|xa|phuong|tp|thanh pho|tinh|huyen|quan|thi xa)\b/g, ' ')
+    .replace(/\s+/g, '');
+}
+function distM_(a1, o1, a2, o2) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLa = (a2 - a1) * r, dLo = (o2 - o1) * r;
+  const h = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function hasLL_(c) {
+  return c.ViDo !== '' && c.KinhDo !== '' && c.ViDo != null && c.KinhDo != null && isFinite(Number(c.ViDo)) && isFinite(Number(c.KinhDo));
+}
+function dupInfo_(c, reason) {
+  const owner = (findUser_(c.NhanVienPhuTrach) || {}).HoTen || c.NhanVienPhuTrach || '';
+  return {
+    MaKH: c.MaKH, name: c.TenDoanhNghiep || c.HoTen, owner: owner, ownerEmail: normEmail_(c.NhanVienPhuTrach),
+    GiaiDoan: c.GiaiDoan, SoDienThoai: c.SoDienThoai, DiaChi: [c.DiaChi, c.TinhThanh].filter(String).join(', '), reason: reason
+  };
+}
+/** Tìm khách trùng (cùng SĐT) và gần trùng (Zalo, vị trí, địa chỉ, tên + nơi ở, tên doanh nghiệp) */
+function dupCandidates_(d, all) {
+  const res = { exact: [], similar: [] };
+  const ma = d.MaKH || '';
+  const ph = normPhone_(d.SoDienThoai), zl = normPhone_(d.Zalo);
+  const nm = nameKey_(d.HoTen), biz = nameKey_(d.TenDoanhNghiep), addr = addrKey_(d.DiaChi), prov = fold_(d.TinhThanh);
+  const ll = hasLL_(d);
+  all.forEach(function (c) {
+    if (c.MaKH === ma || isTrue_(c.DaXoa)) return;
+    const cp = normPhone_(c.SoDienThoai), cz = normPhone_(c.Zalo);
+    if (ph && ph.length >= 9 && cp === ph) { res.exact.push(dupInfo_(c, 'Trùng số điện thoại')); return; }
+    const why = [];
+    if ((ph && ph.length >= 9 && cz === ph) || (zl && zl.length >= 9 && (zl === cp || zl === cz))) why.push('Trùng số Zalo');
+    let m = null;
+    if (ll && hasLL_(c)) m = distM_(Number(d.ViDo), Number(d.KinhDo), Number(c.ViDo), Number(c.KinhDo));
+    if (m !== null && m <= 30) why.push('Cùng vị trí (cách ' + Math.round(m) + 'm)');
+    if (biz.length >= 4 && nameKey_(c.TenDoanhNghiep) === biz) why.push('Trùng tên doanh nghiệp');
+    const sameAddr = addr.length >= 8 && addrKey_(c.DiaChi) === addr && (!prov || !c.TinhThanh || fold_(c.TinhThanh) === prov);
+    if (nm.length >= 3 && nameKey_(c.HoTen) === nm && (sameAddr || (m !== null && m <= 300))) why.push('Cùng tên, ' + (sameAddr ? 'cùng địa chỉ' : 'ở gần nhau'));
+    else if (sameAddr) why.push('Cùng địa chỉ');
+    if (why.length) res.similar.push(dupInfo_(c, why.join(' · ')));
+  });
+  return res;
+}
+/** Nhân viên chỉ thấy tên, người phụ trách, giai đoạn của khách người khác (ẩn SĐT, địa chỉ) */
+function hideOthers_(user, list) {
+  return list.map(function (x) {
+    if (user.role === 'admin' || x.ownerEmail === user.email) return x;
+    const y = Object.assign({}, x); delete y.SoDienThoai; delete y.DiaChi; return y;
+  });
+}
+function checkDup_(user, d) {
+  const found = dupCandidates_(d || {}, readTable_(SHEET.CUSTOMERS));
+  return { exact: hideOthers_(user, found.exact.slice(0, 5)), similar: hideOthers_(user, found.similar.slice(0, 8)), phone: normPhone_((d || {}).SoDienThoai) };
+}
+
+/** Quản trị: các cặp khách nghi trùng (gom theo SĐT, địa chỉ, tên, vị trí để không phải so từng cặp) */
+function listDupPairs_() {
+  const all = readTable_(SHEET.CUSTOMERS).filter(function (c) { return !isTrue_(c.DaXoa); });
+  const ignore = {};
+  JSON.parse(PropertiesService.getScriptProperties().getProperty('DUP_IGNORE') || '[]').forEach(function (k) { ignore[k] = 1; });
+  const pairs = {};
+  function add(a, b, reason) {
+    if (a.MaKH === b.MaKH) return;
+    const x = a.MaKH < b.MaKH ? a : b, y = a.MaKH < b.MaKH ? b : a, k = x.MaKH + '|' + y.MaKH;
+    if (ignore[k]) return;
+    if (!pairs[k]) pairs[k] = { a: x, b: y, reasons: [] };
+    if (pairs[k].reasons.indexOf(reason) < 0) pairs[k].reasons.push(reason);
+  }
+  function bucket(keyFn) {
+    const m = {};
+    all.forEach(function (c) { keyFn(c).forEach(function (k) { if (k) (m[k] = m[k] || []).push(c); }); });
+    return m;
+  }
+  function eachPair(list, fn) {
+    if (list.length > 50) return; // nhóm quá lớn (ví dụ địa chỉ chung chung) thì bỏ qua
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) fn(list[i], list[j]);
+  }
+  const byPhone = bucket(function (c) {
+    const a = normPhone_(c.SoDienThoai), z = normPhone_(c.Zalo);
+    return [a.length >= 9 ? a : '', z.length >= 9 && z !== a ? z : ''];
+  });
+  Object.keys(byPhone).forEach(function (k) {
+    eachPair(byPhone[k], function (a, b) {
+      add(a, b, normPhone_(a.SoDienThoai) === normPhone_(b.SoDienThoai) ? 'Trùng số điện thoại' : 'Trùng số Zalo');
+    });
+  });
+  const byAddr = bucket(function (c) { const a = addrKey_(c.DiaChi); return [a.length >= 8 ? a + '|' + fold_(c.TinhThanh) : '']; });
+  Object.keys(byAddr).forEach(function (k) { eachPair(byAddr[k], function (a, b) { add(a, b, 'Cùng địa chỉ'); }); });
+  const byBiz = bucket(function (c) { const b = nameKey_(c.TenDoanhNghiep); return [b.length >= 4 ? b : '']; });
+  Object.keys(byBiz).forEach(function (k) { eachPair(byBiz[k], function (a, b) { add(a, b, 'Trùng tên doanh nghiệp'); }); });
+  const byName = bucket(function (c) { const n = nameKey_(c.HoTen); return [n.length >= 3 ? n : '']; });
+  Object.keys(byName).forEach(function (k) {
+    eachPair(byName[k], function (a, b) {
+      if (hasLL_(a) && hasLL_(b) && distM_(Number(a.ViDo), Number(a.KinhDo), Number(b.ViDo), Number(b.KinhDo)) <= 300) add(a, b, 'Cùng tên, ở gần nhau');
+    });
+  });
+  // Vị trí: chia lưới ~45m, so với 9 ô lân cận
+  const G = 0.0004, grid = {};
+  all.forEach(function (c) {
+    if (!hasLL_(c)) return;
+    const k = Math.floor(Number(c.ViDo) / G) + ',' + Math.floor(Number(c.KinhDo) / G);
+    (grid[k] = grid[k] || []).push(c);
+  });
+  Object.keys(grid).forEach(function (k) {
+    const p = k.split(',').map(Number);
+    grid[k].forEach(function (a) {
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        (grid[(p[0] + dx) + ',' + (p[1] + dy)] || []).forEach(function (b) {
+          if (a.MaKH >= b.MaKH) return;
+          const m = distM_(Number(a.ViDo), Number(a.KinhDo), Number(b.ViDo), Number(b.KinhDo));
+          if (m <= 30) add(a, b, 'Cùng vị trí (cách ' + Math.round(m) + 'm)');
+        });
+      }
+    });
+  });
+  const ownerOf = function (c) { return (findUser_(c.NhanVienPhuTrach) || {}).HoTen || c.NhanVienPhuTrach || ''; };
+  return Object.keys(pairs).map(function (k) {
+    const p = pairs[k];
+    const a = pub_(p.a), b = pub_(p.b);
+    a._owner = ownerOf(p.a); b._owner = ownerOf(p.b);
+    return { a: a, b: b, reasons: p.reasons, strong: p.reasons.some(function (r) { return /số điện thoại|Zalo/.test(r); }) };
+  }).sort(function (x, y) { return (y.strong ? 1 : 0) - (x.strong ? 1 : 0) || y.reasons.length - x.reasons.length; }).slice(0, 200);
+}
+
+function ignoreDup_(a, b) {
+  const k = [String(a), String(b)].sort().join('|');
+  const props = PropertiesService.getScriptProperties();
+  let list = JSON.parse(props.getProperty('DUP_IGNORE') || '[]');
+  if (list.indexOf(k) < 0) list.push(k);
+  while (JSON.stringify(list).length > 8500) list.shift();
+  props.setProperty('DUP_IGNORE', JSON.stringify(list));
+  return { ok: true };
+}
+
+/** Gộp khách "remove" vào khách "keep": điền thông tin còn thiếu, chuyển toàn bộ lịch sử chăm sóc, ẩn khách bị gộp */
+function mergeCustomers_(admin, keep, remove) {
+  if (!keep || !remove || keep === remove) throw new Error('Chọn 2 khách khác nhau để gộp.');
+  const lock = getLock_();
+  try {
+    const k = findCustomerFast_(keep), r = findCustomerFast_(remove);
+    const now = nowStr_();
+    const upd = {};
+    CUSTOMER_EDITABLE.forEach(function (f) {
+      if (f === 'ViDo' || f === 'KinhDo' || f === 'GhiChu') return;
+      const kv = k[f], rv = r[f];
+      if ((kv === '' || kv == null) && rv !== '' && rv != null) upd[f] = rv;
+    });
+    if (!hasLL_(k) && hasLL_(r)) { upd.ViDo = r.ViDo; upd.KinhDo = r.KinhDo; }
+    const kp = normPhone_(k.SoDienThoai), rp = normPhone_(r.SoDienThoai);
+    let phoneNote = '';
+    if (rp && rp !== kp) {
+      if (!k.Zalo && !upd.Zalo) upd.Zalo = rp; else if (normPhone_(k.Zalo) !== rp) phoneNote = ', SĐT khác: ' + rp;
+    }
+    const note = 'Gộp từ ' + r.MaKH + ' (' + (r.TenDoanhNghiep || r.HoTen) + phoneNote + ') ngày ' + now.slice(0, 10);
+    upd.GhiChu = [k.GhiChu, r.GhiChu, note].filter(function (x) { return x; }).join('\n');
+    upd.NgayCapNhat = now;
+    updateCells_(SHEET.CUSTOMERS, k._row, upd);
+
+    // Chuyển toàn bộ lịch sử chăm sóc sang khách được giữ (1 lệnh thay thế trên cột MaKH)
+    const logSh = sheet_(SHEET.LOGS);
+    const lh = headerRow_(logSh);
+    const col = lh.indexOf('MaKH') + 1;
+    const last = logSh.getLastRow();
+    if (col > 0 && last >= 2) logSh.getRange(2, col, last - 1, 1).createTextFinder(r.MaKH).matchEntireCell(true).replaceAllWith(k.MaKH);
+
+    updateCells_(SHEET.CUSTOMERS, r._row, { DaXoa: true, GhiChu: [r.GhiChu, 'Đã gộp vào ' + k.MaKH].filter(function (x) { return x; }).join('\n'), NgayCapNhat: now });
+    appendLog_({ MaKH: k.MaKH, HinhThuc: 'Hệ thống', NoiDung: 'Gộp khách ' + r.MaKH + ' (' + (r.TenDoanhNghiep || r.HoTen) + ') vào khách này', NguoiGhi: admin.email });
+    return { customer: pub_(Object.assign({}, k, upd)), logs: logsFor_(k.MaKH), removed: r.MaKH };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function escHtml_(s) {
