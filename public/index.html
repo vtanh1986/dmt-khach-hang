@@ -452,7 +452,7 @@ function saveCache() {
   if (!S.user) return;
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify({ email: S.user.email, at: Date.now(),
-      data: { user: S.user, cfg: S.cfg, users: S.users, customers: S.customers.filter(function (c) { return !/^TMP/.test(c.MaKH); }), logs: S.logs, v: S.ver } }));
+      data: { user: S.user, cfg: S.cfg, users: S.users, customers: S.customers.filter(function (c) { return !/^TMP/.test(c.MaKH); }), logs: S.logs, v: S.ver, fv: S.fv, logRow: S.logRow } }));
   } catch (e) { /* bộ nhớ đầy hoặc bị chặn: bỏ qua */ }
 }
 function loadCache() {
@@ -591,7 +591,7 @@ function logout() {
 function applyBoot(res) {
   S.user = res.user; S.cfg = res.cfg; S.users = res.users; S.customers = res.customers;
   S.logs = res.logs || S.logs || {};
-  S.ver = res.v ? String(res.v) : '';
+  S.ver = res.v ? String(res.v) : ''; S.fv = res.fv ? String(res.fv) : ''; S.logRow = Number(res.logRow) || 0;
   S.lastSync = Date.now();
   $('brandName').textContent = 'Quản lý khách hàng';
   $('whoName').textContent = S.user.name;
@@ -620,17 +620,18 @@ function syncNow() {
   if (syncing || !S.token || S.pendingSaves > 0) return Promise.resolve();
   syncing = true;
   var useSync = !S.noSync;
-  // Lưới an toàn: 3 phút tải đầy đủ 1 lần (phòng khi Sheet bị thay đổi bằng cách khác)
-  var full = Date.now() - (S.lastFull || 0) > 180000;
-  return call(useSync ? 'sync' : 'bootstrap', useSync ? { v: full ? '' : (S.ver || '') } : {}, { silent: true }).then(function (res) {
+  // Lưới an toàn: 10 phút tải đầy đủ 1 lần (phòng khi Sheet bị thay đổi bằng cách khác)
+  var full = Date.now() - (S.lastFull || 0) > 600000;
+  var req = full ? { v: '' } : { v: S.ver || '', fv: S.fv || '', logRow: S.logRow || 0 };
+  return call(useSync ? 'sync' : 'bootstrap', useSync ? req : {}, { silent: true }).then(function (res) {
     syncing = false;
     if (S.pendingSaves > 0) return; // đang lưu dở: để lượt sau
     if (res && res.same) { S.lastSync = Date.now(); return; }
     // Giữ lại khách vừa tạo còn đang lưu
     var tmp = S.customers.filter(function (c) { return /^TMP/.test(c.MaKH); });
     var before = myNewList().map(function (c) { return c.MaKH; });
-    applyBoot(res); S.lastFull = Date.now();
-    if (tmp.length) S.customers = tmp.concat(S.customers);
+    if (res && res.delta) applyDelta(res);
+    else { applyBoot(res); S.lastFull = Date.now(); if (tmp.length) S.customers = tmp.concat(S.customers); }
     var fresh = myNewList().filter(function (c) { return before.indexOf(c.MaKH) < 0; });
     if (fresh.length) toast('🔔 Bạn có ' + fresh.length + ' khách mới được giao', 'ok');
     refreshViewAfterSync();
@@ -644,6 +645,22 @@ function syncNow() {
       S.lastSyncErr = Date.now(); toast('Chưa cập nhật được dữ liệu mới: ' + m, 'err');
     }
   });
+}
+/* Chỉ áp phần thay đổi (khách sửa/thêm/xóa, ghi chép mới) — nhẹ hơn tải lại toàn bộ */
+function applyDelta(res) {
+  S.user = res.user || S.user; S.cfg = res.cfg || S.cfg; S.users = res.users || S.users;
+  (res.customers || []).forEach(upsertLocal);
+  if (res.removed && res.removed.length) S.customers = S.customers.filter(function (c) { return res.removed.indexOf(c.MaKH) < 0; });
+  (res.logs || []).forEach(function (l) {
+    var arr = S.logs[l.MaKH];
+    if (!arr) return; // chưa từng tải lịch sử khách này: khi mở sẽ tải đầy đủ
+    if (arr.some(function (x) { return x.MaCS && x.MaCS === l.MaCS; })) return;
+    arr.unshift(l);
+    arr.sort(function (a, b) { return String(b.Ngay).localeCompare(String(a.Ngay)) || String(b.MaCS).localeCompare(String(a.MaCS)); });
+  });
+  S.ver = String(res.v); S.fv = String(res.fv); S.logRow = Number(res.logRow) || S.logRow;
+  S.lastSync = Date.now();
+  saveCache();
 }
 function refreshViewAfterSync() {
   if (!$('modal').classList.contains('hidden') || S.view === 'form') return; // không làm mất dữ liệu đang nhập

@@ -27,7 +27,7 @@ const HEADERS = {
     'LoaiMai', 'DienTichMai_m2', 'CongSuatDuKien_kWp',
     'GiaiDoan', 'LyDoTuChoi', 'NhanVienPhuTrach', 'NgayLienHeTiep', 'GhiChu',
     'NgayTao', 'NguoiTao', 'NgayCapNhat', 'DaXoa',
-    'DaTiepNhan', 'NgayGiao', 'NguoiGiao'
+    'DaTiepNhan', 'NgayGiao', 'NguoiGiao', 'CapNhatMs'
   ],
   ChamSoc: ['MaCS', 'MaKH', 'Ngay', 'HinhThuc', 'NoiDung', 'KetQua', 'GiaiDoanSau', 'NgayHenTiep', 'NguoiGhi'],
   CauHinh: ['Khoa', 'GiaTri', 'MoTa']
@@ -316,8 +316,10 @@ function userInfo_(u) {
 // ============================================================
 //  API CHÍNH — mọi lệnh từ giao diện đều đi qua đây và phải có token
 // ============================================================
-// Các thao tác làm thay đổi dữ liệu → tăng "phiên bản dữ liệu" để máy khác biết mà cập nhật ngay
+// Các thao tác làm thay đổi dữ liệu → tăng "phiên bản dữ liệu" để máy khác biết mà cập nhật ngay.
+// FULL: thay đổi kiểu "cả bảng" (gộp khách, sửa người dùng) → máy khác tải lại toàn bộ thay vì chỉ phần thay đổi.
 const WRITE_ACTIONS = ['saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser'];
+const FULL_ACTIONS = ['mergeCustomers', 'saveUser'];
 
 function api(token, action, data) {
   const user = auth_(token);
@@ -326,11 +328,16 @@ function api(token, action, data) {
   if (action === 'sync') {
     const v = dataVer_();
     if (data.v && String(data.v) === v) return { same: true, v: v };
+    // Chỉ gửi phần thay đổi khi máy khách đã có bản đầy đủ gần đây
+    if (data.v && data.fv && String(data.fv) === fullVer_() && Number(data.logRow) > 0) {
+      const d = delta_(user, Number(data.v), Number(data.logRow), v);
+      if (d) return d;
+    }
     return bootstrap_(user);
   }
   const res = apiRun_(user, token, action, data);
   if (WRITE_ACTIONS.indexOf(action) >= 0 && res && typeof res === 'object' && res.changed !== false) {
-    const b = bumpVer_();
+    const b = bumpVer_(FULL_ACTIONS.indexOf(action) >= 0);
     res._v = b.v; res._vp = b.prev;
   }
   return res;
@@ -340,7 +347,38 @@ function api(token, action, data) {
 function dataVer_() {
   return PropertiesService.getScriptProperties().getProperty('DATA_VER') || '0';
 }
-function bumpVer_() {
+function fullVer_() {
+  return PropertiesService.getScriptProperties().getProperty('FULL_VER') || '0';
+}
+/** Phần thay đổi kể từ phiên bản `since`: khách có CapNhatMs mới hơn + các dòng chăm sóc mới ở cuối sheet. */
+function delta_(user, since, logRow, v) {
+  const fv = fullVer_();
+  const rows = readTable_(SHEET.CUSTOMERS);
+  if (rows.length && !('CapNhatMs' in rows[0])) return null; // chưa có cột → tải đầy đủ
+  const visible = {}, customers = [], removed = [];
+  rows.forEach(function (c) {
+    const ok = !isTrue_(c.DaXoa) && (user.role === 'admin' || normEmail_(c.NhanVienPhuTrach) === user.email);
+    if (ok) visible[c.MaKH] = 1;
+    if (Number(c.CapNhatMs || 0) > since) {
+      if (ok) customers.push(pub_(c)); else removed.push(c.MaKH);
+    }
+  });
+  const sh = sheet_(SHEET.LOGS);
+  const last = sh.getLastRow();
+  if (last < logRow) return null; // có dòng bị xóa tay → tải đầy đủ
+  const logs = [];
+  if (last > logRow) {
+    const headers = headerRow_(sh);
+    sh.getRange(logRow + 1, 1, last - logRow, headers.length).getValues().forEach(function (r) {
+      const o = {};
+      headers.forEach(function (h, j) { if (h) o[h] = normalize_(h, r[j]); });
+      if (o.MaKH && visible[o.MaKH]) logs.push(o);
+    });
+  }
+  return { delta: true, v: v, fv: fv, logRow: last, customers: customers, removed: removed, logs: logs,
+    users: activeUsers_(), cfg: getConfig_(), user: user };
+}
+function bumpVer_(full) {
   const lock = LockService.getScriptLock();
   const had = lock.hasLock();
   if (!had) lock.waitLock(10000);
@@ -350,6 +388,7 @@ function bumpVer_() {
     let v = Date.now();
     if (v <= Number(prev)) v = Number(prev) + 1;
     props.setProperty('DATA_VER', String(v));
+    if (full) props.setProperty('FULL_VER', String(v));
     return { prev: prev, v: String(v) };
   } finally {
     if (!had) lock.releaseLock();
@@ -383,12 +422,15 @@ function requireAdmin_(user) {
 
 function bootstrap_(user) {
   const v = dataVer_(); // đọc trước khi lấy dữ liệu: có ai lưu trong lúc đọc thì lần sau sẽ tải lại
+  const fv = fullVer_();
+  ensureCols_(SHEET.CUSTOMERS);
   const customers = visibleCustomers_(user);
   const ids = {};
   customers.forEach(function (c) { ids[c.MaKH] = 1; });
   // Kèm lịch sử chăm sóc (30 ghi chép gần nhất mỗi khách) để mở khách hàng là thấy ngay
   const logs = {};
-  readTable_(SHEET.LOGS).forEach(function (l) {
+  const allLogs = readTable_(SHEET.LOGS);
+  allLogs.forEach(function (l) {
     if (ids[l.MaKH]) (logs[l.MaKH] = logs[l.MaKH] || []).push(pub_(l));
   });
   Object.keys(logs).forEach(function (k) {
@@ -401,7 +443,7 @@ function bootstrap_(user) {
     users: activeUsers_(),
     customers: customers,
     logs: logs,
-    v: v,
+    v: v, fv: fv, logRow: allLogs._last || 1,
     syncedAt: nowStr_()
   };
 }
@@ -470,13 +512,11 @@ function saveCustomer_(user, d) {
   try {
     const sh = ensureCols_(SHEET.CUSTOMERS);
     const headers = headerRow_(sh);
-    const all = readTable_(SHEET.CUSTOMERS);
     const now = nowStr_();
     const isNew = !d.MaKH;
     let rec = {};
     if (!isNew) {
-      rec = all.filter(function (c) { return c.MaKH === d.MaKH && !isTrue_(c.DaXoa); })[0];
-      if (!rec) throw new Error('Không tìm thấy khách hàng ' + d.MaKH + '.');
+      rec = findCustomerFast_(d.MaKH); // tìm đúng 1 dòng, không đọc cả bảng
       checkOwn_(user, rec);
     }
 
@@ -508,7 +548,7 @@ function saveCustomer_(user, d) {
       return String(rec[f] == null ? '' : rec[f]) !== String(merged[f] == null ? '' : merged[f]);
     });
     if (keyChanged) {
-      const found = dupCandidates_(Object.assign({}, merged, { MaKH: d.MaKH || '' }), all);
+      const found = dupCandidates_(Object.assign({}, merged, { MaKH: d.MaKH || '' }), readTable_(SHEET.CUSTOMERS));
       if (found.exact.length) {
         const x = found.exact[0];
         throw new Error('Số ' + merged.SoDienThoai + ' đã có ở khách "' + x.name + '" (' + x.MaKH + ', phụ trách: ' + x.owner + ').');
@@ -535,6 +575,7 @@ function saveCustomer_(user, d) {
       merged.DaXoa = false;
     }
     merged.NgayCapNhat = now;
+    merged.CapNhatMs = Date.now();
     // Khách được giao cho người khác (tạo mới hoặc chuyển phụ trách) → đánh dấu "khách mới" cho người đó
     const assignedNow = isNew || normEmail_(rec.NhanVienPhuTrach) !== merged.NhanVienPhuTrach;
     if (assignedNow) {
@@ -571,9 +612,10 @@ function isNotAccepted_(c) {
 }
 /** Người phụ trách mở xem khách mới được giao → đánh dấu đã tiếp nhận */
 function acceptCustomer_(user, ma) {
+  ensureCols_(SHEET.CUSTOMERS);
   const rec = findCustomerFast_(ma);
   if (normEmail_(rec.NhanVienPhuTrach) !== user.email || !isNotAccepted_(rec)) return { ok: true, changed: false };
-  updateCells_(SHEET.CUSTOMERS, rec._row, { DaTiepNhan: true });
+  updateCells_(SHEET.CUSTOMERS, rec._row, { DaTiepNhan: true, CapNhatMs: Date.now() }, rec);
   return { ok: true, changed: true };
 }
 
@@ -581,8 +623,9 @@ function deleteCustomer_(user, ma) {
   requireAdmin_(user);
   const lock = getLock_();
   try {
+    ensureCols_(SHEET.CUSTOMERS);
     const rec = findCustomerFast_(ma);
-    updateCells_(SHEET.CUSTOMERS, rec._row, { DaXoa: true, NgayCapNhat: nowStr_() });
+    updateCells_(SHEET.CUSTOMERS, rec._row, { DaXoa: true, NgayCapNhat: nowStr_(), CapNhatMs: Date.now() }, rec);
     return { ok: true };
   } finally {
     lock.releaseLock();
@@ -594,6 +637,7 @@ function addLog_(user, d) {
   const cfg = getConfig_();
   const lock = getLock_();
   try {
+    ensureCols_(SHEET.CUSTOMERS);
     const rec = findCustomerFast_(d.MaKH);
     checkOwn_(user, rec);
     const noiDung = String(d.NoiDung || '').trim().slice(0, 3000);
@@ -617,9 +661,9 @@ function addLog_(user, d) {
       NguoiGhi: user.email
     });
 
-    const upd = { GiaiDoan: newStage, LyDoTuChoi: lyDo, NgayLienHeTiep: nextDate, NgayCapNhat: nowStr_() };
+    const upd = { GiaiDoan: newStage, LyDoTuChoi: lyDo, NgayLienHeTiep: nextDate, NgayCapNhat: nowStr_(), CapNhatMs: Date.now() };
     if (isNotAccepted_(rec) && normEmail_(rec.NhanVienPhuTrach) === user.email) upd.DaTiepNhan = true;
-    updateCells_(SHEET.CUSTOMERS, rec._row, upd);
+    updateCells_(SHEET.CUSTOMERS, rec._row, upd, rec);
     const customer = pub_(Object.assign({}, rec, upd));
     return { customer: customer, log: log };
   } finally {
@@ -712,7 +756,7 @@ function headerRow_(sh) {
 function readTable_(name) {
   // Đọc cả bảng trong 1 lần gọi (nhanh hơn nhiều so với đọc từng phần)
   const values = sheet_(name).getDataRange().getValues();
-  if (values.length < 2) return [];
+  if (values.length < 2) { const e = []; e._last = values.length; return e; }
   const headers = values[0].map(function (h) { return String(h).trim(); });
   const out = [];
   for (let i = 1; i < values.length; i++) {
@@ -722,6 +766,7 @@ function readTable_(name) {
     headers.forEach(function (h, j) { if (h) o[h] = normalize_(h, r[j]); });
     out.push(o);
   }
+  out._last = values.length; // số dòng cuối của sheet (để lần sau chỉ đọc dòng mới)
   return out;
 }
 
@@ -751,7 +796,8 @@ function onEdit(e) {
     if (n === SHEET.USERS) cacheDel_(CACHE_USERS);
     if (n === SHEET.CONFIG) cacheDel_(CACHE_CFG);
     // Sửa tay trong Sheet cũng báo cho các máy đang mở app cập nhật
-    PropertiesService.getScriptProperties().setProperty('DATA_VER', String(Date.now()));
+    const t = String(Date.now());
+    PropertiesService.getScriptProperties().setProperties({ DATA_VER: t, FULL_VER: t });
   } catch (err) { /* bỏ qua */ }
 }
 
@@ -774,7 +820,8 @@ function toCell_(h, v) {
   return v;
 }
 
-function updateCells_(sheetName, row, obj) {
+/** Ghi vài ô của 1 dòng. Có sẵn `rec` (dòng vừa đọc) thì ghi luôn, không phải đọc lại. */
+function updateCells_(sheetName, row, obj, rec) {
   const sh = sheet_(sheetName);
   const headers = headerRow_(sh);
   const keys = Object.keys(obj).filter(function (k) { return headers.indexOf(k) >= 0; });
@@ -784,6 +831,10 @@ function updateCells_(sheetName, row, obj) {
   }
   // Nhiều ô: đọc dòng 1 lần, sửa, ghi lại 1 lần (nhanh hơn ghi từng ô)
   const range = sh.getRange(row, 1, 1, headers.length);
+  if (rec) {
+    range.setValues([headers.map(function (h) { return toCell_(h, keys.indexOf(h) >= 0 ? obj[h] : rec[h]); })]);
+    return;
+  }
   const vals = range.getValues()[0].map(function (v, j) {
     const h = headers[j];
     if (keys.indexOf(h) >= 0) return toCell_(h, obj[h]);
