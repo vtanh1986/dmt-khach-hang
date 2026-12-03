@@ -168,6 +168,12 @@
   .pop-act{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
   .pop-act .btn{padding:6px 9px;font-size:12px}
   .leaflet-popup-content{margin:12px 14px}
+  /* Không để kiểu ô nhập của app làm vỡ nút điều khiển bản đồ */
+  .leaflet-container input{width:auto;padding:0;margin:0 6px 0 0;border:0;border-radius:0;box-shadow:none;font-size:inherit;background:none;vertical-align:middle}
+  .leaflet-container label{display:block;margin:2px 0;font-size:14px;font-weight:600;color:#374151;cursor:pointer}
+  .leaflet-control-layers-expanded{padding:8px 14px 8px 10px;border-radius:10px}
+  .leaflet-control-layers label span{display:inline-flex;align-items:center}
+  .leaflet-control-layers-toggle{width:40px;height:40px}
   .leaflet-container a.btn.primary,.leaflet-container .btn.primary{color:#fff}
 
   /* ================== ĐA THIẾT BỊ ================== */
@@ -1039,14 +1045,30 @@ function initMap() {
   if (S.tab !== 'map' || S.view || !$('map')) return;
   if (MAP.map) { MAP.map.remove(); MAP.map = null; }
   $('map').innerHTML = '';
-  var street = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '© OpenStreetMap'
+  // Bản đồ đường phố: CARTO (dự phòng: Esri) — máy chủ OpenStreetMap gốc hay chặn truy cập từ Việt Nam
+  var street = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    maxZoom: 20, subdomains: 'abcd', attribution: '© OpenStreetMap · © CARTO'
   });
-  var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 19, attribution: 'Ảnh vệ tinh © Esri'
+  var streetEsri = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, attribution: '© Esri'
   });
+  var sat = L.layerGroup([
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Ảnh vệ tinh © Esri' }),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 })
+  ]);
   MAP.map = L.map('map', { layers: [street], zoomControl: true }).setView([18.68, 105.68], 9); // mặc định: Nghệ An
-  L.control.layers({ 'Bản đồ': street, 'Vệ tinh': sat }, null, { position: 'topright' }).addTo(MAP.map);
+  var layersCtl = L.control.layers({ 'Bản đồ': street, 'Vệ tinh': sat }, null, { position: 'topright', collapsed: true }).addTo(MAP.map);
+  // Nếu bản đồ chính không tải được thì tự chuyển sang Esri
+  var ok = 0, bad = 0, switched = false;
+  street.on('tileload', function () { ok++; });
+  street.on('tileerror', function () {
+    bad++;
+    if (!switched && ok === 0 && bad >= 3 && MAP.map) {
+      switched = true;
+      MAP.map.removeLayer(street); streetEsri.addTo(MAP.map);
+      layersCtl.removeLayer(street); layersCtl.addBaseLayer(streetEsri, 'Bản đồ');
+    }
+  });
   MAP.map.on('locationfound', function (e) {
     if (MAP.me) MAP.map.removeLayer(MAP.me);
     MAP.me = L.circleMarker(e.latlng, { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).addTo(MAP.map)
