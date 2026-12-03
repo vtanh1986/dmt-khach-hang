@@ -7,5 +7,5 @@
  * Sửa xong bấm "Commit changes" trên GitHub, Vercel tự cập nhật sau khoảng 30 giây.
  */
 window.APP_CONFIG = {
-  API_URL: ''
+  API_URL: 'https://script.google.com/macros/s/AKfycbxQ5HkcTDSo2XYHGiV5AfYrEO-0kQauFSMgmWeYORpLSXT4aYBaUpT0YyB3ozOM8QEm/exec'
 };
