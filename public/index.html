@@ -79,9 +79,19 @@
   .tabbar button.add .ic{background:var(--sun);color:#fff;border-radius:50%;width:36px;height:36px;line-height:36px;margin:0 auto 1px;font-size:24px}
 
   /* KPI + chips */
-  .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
-  .kpi{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px;text-align:center}
-  .kpi b{display:block;font-size:22px} .kpi span{font-size:12px;color:var(--muted)}
+  .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:8px}
+  .kpi{background:#fff;border:1px solid var(--line);border-left:3px solid var(--line);border-radius:10px;padding:6px 10px;display:flex;align-items:baseline;gap:6px;min-width:0}
+  .kpi b{font-size:19px;line-height:1.2} .kpi span{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kpi[data-act]{cursor:pointer} .kpi[data-act]:hover{border-color:#cbd5e1}
+  .kpi.k-all{border-left-color:#64748b} .kpi.k-care{border-left-color:var(--blue)} .kpi.k-care b{color:var(--blue)}
+  .kpi.k-ok{border-left-color:var(--green)} .kpi.k-ok b{color:var(--green)}
+  .kpi.k-wait{border-left-color:#9ca3af} .kpi.k-wait b{color:var(--muted)}
+  .kpi.k-bad{border-left-color:var(--red)} .kpi.k-bad b{color:var(--red)}
+  .kpi.k-late{border-left-color:var(--sun-d)} .kpi.k-late b{color:var(--sun-d)}
+  .stage-row{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px;align-items:center}
+  .stage-row .lbl{font-size:12px;color:var(--muted);margin-right:2px}
+  .stage-row .chip{padding:3px 8px 3px 4px;font-size:12px} .stage-row .chip .badge{font-size:11px;padding:1px 7px}
+  .stage-row .chip.zero{opacity:.45}
   .chips{display:flex;flex-wrap:wrap;gap:6px}
   .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 10px;font-size:13px;cursor:pointer}
   .chip b{margin-left:4px}
@@ -213,12 +223,13 @@
   #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
 
   /* Điện thoại: ẩn tên người dùng ở thanh trên để tiêu đề hiện đủ */
-  @media (max-width:699px){ header .who{display:none} }
+  @media (max-width:699px){ header .who{display:none}
+    .kpi{flex-direction:column;align-items:center;gap:0;padding:5px 4px;text-align:center} .kpi span{white-space:normal;line-height:1.2} }
   /* Điện thoại nhỏ (≤ 380px) */
   @media (max-width:380px){
     body{font-size:14px}
     header .brand{font-size:15px}
-    .kpis{gap:6px} .kpi{padding:8px 4px} .kpi b{font-size:19px} .kpi span{font-size:11px}
+    .kpi{padding:4px 3px} .kpi b{font-size:17px} .kpi span{font-size:11px}
     .actions{gap:4px} .actions .btn{font-size:11px;padding:8px 2px}
     .grid2{grid-template-columns:1fr}
     .kv{grid-template-columns:40% 60%;font-size:13px}
@@ -239,8 +250,8 @@
     .tabbar .in{max-width:980px}
     .cards.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     .cards.grid .card{margin:0}
-    .kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-    .kpi{padding:14px} .kpi b{font-size:26px}
+    .kpis{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+    .kpi{padding:7px 10px} .kpi b{font-size:20px}
     .frow{grid-template-columns:repeat(4,minmax(0,1fr))}
     .map-bar .frow{grid-template-columns:repeat(4,minmax(0,1fr))}
     .modal{align-items:center} .modal .sheet{border-radius:18px}
@@ -268,7 +279,7 @@
     .filters{top:56px;padding-top:10px}
     .map{height:calc(100vh - 210px);min-height:420px}
     .cards.grid{grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
-    .kpis{max-width:720px}
+    .kpis{max-width:980px}
     .sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;align-items:start}
     .detail-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:24px;align-items:start}
     .detail-side{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:4px 18px 16px;position:sticky;top:72px;max-height:calc(100vh - 92px);overflow:auto}
@@ -453,6 +464,8 @@ function stageClass(st) {
   var idx = (c.GiaiDoan || []).indexOf(st);
   return idx >= 0 && idx < 2 ? 'early' : '';
 }
+function isCaring(c) { return !isClosed(c.GiaiDoan) && !isWon(c.GiaiDoan) && stageClass(c.GiaiDoan) !== 'wait'; }
+function stageMatch(c, st) { return st === '@care' ? isCaring(c) : st === '@won' ? isWon(c.GiaiDoan) : c.GiaiDoan === st; }
 function isClosed(st) { return (S.cfg.GiaiDoanKetThuc || []).indexOf(st) >= 0; }
 function isWon(st) { return (S.cfg.GiaiDoanThanhCong || []).indexOf(st) >= 0; }
 function rejectStage() { return (S.cfg.GiaiDoanTuChoi || ['Từ chối'])[0]; }
@@ -711,18 +724,27 @@ function renderToday() {
   var nosched = open.filter(function (c) { return !c.NgayLienHeTiep; });
   var won = S.customers.filter(function (c) { return isWon(c.GiaiDoan); }).length;
 
+  var cntStage = function (st) { return S.customers.filter(function (c) { return c.GiaiDoan === st; }).length; };
   var chips = (S.cfg.GiaiDoan || []).map(function (st) {
-    var n = S.customers.filter(function (c) { return c.GiaiDoan === st; }).length;
-    return n ? '<span class="chip" data-act="stage" data-stage="' + esc(st) + '"><span class="badge ' + stageClass(st) + '">' + esc(st) + '</span><b>' + n + '</b></span>' : '';
+    var n = cntStage(st);
+    return '<span class="chip' + (n ? '' : ' zero') + '" data-act="stage" data-stage="' + esc(st) + '"><span class="badge ' + stageClass(st) + '">' + esc(st) + '</span><b>' + n + '</b></span>';
   }).join('');
+  var wait = S.customers.filter(function (c) { return stageClass(c.GiaiDoan) === 'wait'; }).length;
+  var bad = S.customers.filter(function (c) { return stageClass(c.GiaiDoan) === 'bad'; }).length;
+  var care = S.customers.filter(isCaring).length;
+  var kpi = function (cls, n, label, act) { return '<div class="kpi ' + cls + '"' + (act || '') + ' title="' + label + '"><b>' + n + '</b><span>' + label + '</span></div>'; };
 
   var d = new Date(), days = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
   $('view').innerHTML =
     '<h2>Chào ' + esc(S.user.name) + ' 👋</h2><div class="muted small" style="margin:-8px 0 12px">' + days[d.getDay()] + ', ' + fmtDate(t) + '</div>' +
-    '<div class="kpis"><div class="kpi"><b>' + S.customers.length + '</b><span>Tổng khách</span></div>' +
-    '<div class="kpi"><b>' + open.filter(function (c) { return !isWon(c.GiaiDoan); }).length + '</b><span>Đang chăm sóc</span></div>' +
-    '<div class="kpi"><b style="color:var(--green)">' + won + '</b><span>Đã chốt</span></div></div>' +
-    (chips ? '<div class="chips">' + chips + '</div>' : '') +
+    '<div class="kpis">' +
+    kpi('k-all', S.customers.length, 'Tổng khách', ' data-act="stage" data-stage=""') +
+    kpi('k-care', care, 'Đang chăm sóc', ' data-act="stage" data-stage="@care"') +
+    kpi('k-ok', won, 'Đã chốt', ' data-act="stage" data-stage="@won"') +
+    kpi('k-late', overdue.length, 'Quá hạn hẹn', ' data-act="showLate"') +
+    kpi('k-wait', wait, 'Tạm hoãn', ' data-act="stage" data-stage="Tạm hoãn"') +
+    kpi('k-bad', bad, 'Từ chối', ' data-act="stage" data-stage="' + esc(rejectStage()) + '"') + '</div>' +
+    (S.customers.length ? '<div class="stage-row"><span class="lbl">Theo giai đoạn:</span>' + chips + '</div>' : '') +
     (myNewList().length ? section('🆕 Khách mới được giao cho bạn', myNewList(), '').replace('<section class="sec">', '<section class="sec new-sec" id="newSec">') : '') +
     '<div class="sections">' +
     section('🔴 Quá hạn liên hệ', overdue, 'Không có khách quá hạn 👍') +
@@ -742,7 +764,7 @@ function renderList() {
     '<div class="filters">' +
     '<input type="search" id="fQ" placeholder="🔍 Tìm tên, SĐT, địa chỉ, mã KH..." value="' + esc(f.q) + '">' +
     '<div class="frow">' +
-    '<select id="fStage">' + options(S.cfg.GiaiDoan, f.stage, 'Mọi giai đoạn') + '</select>' +
+    '<select id="fStage">' + optionsKV([['', 'Mọi giai đoạn'], ['@care', 'Đang chăm sóc (tất cả)'], ['@won', 'Đã chốt (tất cả)']].concat((S.cfg.GiaiDoan || []).map(function (x) { return [x, x]; })), f.stage) + '</select>' +
     '<select id="fType">' + options(S.cfg.LoaiKH, f.type, 'Mọi loại khách') + '</select>' +
     '<select id="fSched">' + optionsKV([['', 'Mọi lịch hẹn'], ['late', 'Quá hạn'], ['today', 'Hôm nay'], ['week', '7 ngày tới'], ['none', 'Chưa đặt lịch'], ['noloc', 'Chưa có vị trí']], f.sched) + '</select>' +
     (admin ? '<select id="fStaff">' + optionsKV([['', 'Mọi nhân viên']].concat(S.users.map(function (u) { return [u.email, u.name]; })), f.staff) + '</select>' : '<span></span>') +
@@ -764,7 +786,7 @@ function optionsKV(pairs, sel) {
 function renderListItems() {
   var f = S.filter, q = fold(f.q).trim(), qd = digits(f.q), t = todayStr(), in7 = addDays(7);
   var list = S.customers.filter(function (c) {
-    if (f.stage && c.GiaiDoan !== f.stage) return false;
+    if (f.stage && !stageMatch(c, f.stage)) return false;
     if (f.type && c.LoaiKH !== f.type) return false;
     if (f.staff && String(c.NhanVienPhuTrach).toLowerCase() !== f.staff) return false;
     if (f.sched === 'noloc') { if (hasLoc(c)) return false; }
@@ -1264,7 +1286,7 @@ function ensureVectorBase() {
 function mapList() {
   var f = MAP.filter;
   return S.customers.filter(function (c) {
-    if (f.stage && c.GiaiDoan !== f.stage) return false;
+    if (f.stage && !stageMatch(c, f.stage)) return false;
     if (f.type && c.LoaiKH !== f.type) return false;
     if (f.staff && String(c.NhanVienPhuTrach).toLowerCase() !== f.staff) return false;
     return true;
@@ -1502,6 +1524,7 @@ var ACTIONS = {
   showNoLoc: function () { S.filter = { q: '', stage: '', type: '', sched: 'noloc', staff: '' }; setTab('list'); },
   locateMe: function () { locateMe(); },
   showNoSched: function () { S.filter = { q: '', stage: '', type: '', sched: 'none', staff: '' }; setTab('list'); },
+  showLate: function () { S.filter = { q: '', stage: '', type: '', sched: 'late', staff: '' }; setTab('list'); },
   edit: function () { openForm(S.detail.customer); },
   cancelForm: function () { var wasEdit = S.editing && S.editing.MaKH; S.editing = null; S.view = wasEdit ? 'detail' : null; render(); },
   ftype: function (ds) { snapshotForm(); S.formType = ds.type; renderForm(); },
