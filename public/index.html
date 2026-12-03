@@ -1023,8 +1023,16 @@ function ensureVectorBase() {
     .then(function () { return window.L && L.maplibreGL ? null : loadJs(MAPLIBRE_LEAFLET); });
   var style = fetch(ESRI_VT + '/resources/styles/root.json').then(function (r) { if (!r.ok) throw new Error('style'); return r.json(); })
     .then(function (st) {
-      var HIDE = /^(Neighborhood|Admin2 area\/label)$/;
-      st.layers = st.layers.filter(function (l) { return !(l.type === 'symbol' && HIDE.test(l['source-layer'] || '')); });
+      // Tên phường/xã cũ nằm ở: khu dân cư (Neighborhood), quận/huyện (Admin2) và nhóm thị trấn/khu nhỏ của lớp City.
+      // Chỉ giữ tên thành phố lớn (City .../large, .../x large ...).
+      var hideLayer = function (l) {
+        if (l.type !== 'symbol') return false;
+        var sl = l['source-layer'] || '';
+        if (/^(Neighborhood|Admin2 area\/label)$/.test(sl)) return true;
+        if (/^City (large|small) scale$/.test(sl)) return !/\/(x large|large)( |$)/.test(l.id);
+        return false;
+      };
+      st.layers = st.layers.filter(function (l) { return !hideLayer(l); });
       st.sprite = ESRI_VT + '/resources/sprites/sprite';
       st.glyphs = ESRI_VT + '/resources/fonts/{fontstack}/{range}.pbf';
       Object.keys(st.sources).forEach(function (k) {
@@ -1102,7 +1110,8 @@ function initMap(vectorStyle) {
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Ảnh vệ tinh © Esri' }),
     roads()
   ]);
-  var mainLayer = vectorLayer || street;
+  // Nền vector đè lên nền ảnh (chỉ tên đường): trong lúc vector đang tải vẫn thấy đường phố
+  var mainLayer = vectorLayer ? L.layerGroup([street, vectorLayer]) : street;
   MAP.map = L.map('map', { layers: [mainLayer], zoomControl: true, maxZoom: 19, minZoom: 5 }).setView([18.68, 105.68], 9); // mặc định: Nghệ An
   MAP.baseKind = vectorLayer ? 'vector' : 'raster';
   var layersCtl = L.control.layers({ 'Bản đồ': mainLayer, 'Vệ tinh': sat }, null, { position: 'topright', collapsed: true }).addTo(MAP.map);
