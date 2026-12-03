@@ -3,8 +3,8 @@
  *  QUẢN LÝ KHÁCH HÀNG ĐIỆN MẶT TRỜI — Giai đoạn 1
  *  Google Apps Script Web App + Google Sheets
  *
- *  Đăng nhập: chỉ email có trong sheet "NguoiDung" (trạng thái
- *  "Hoạt động") mới nhận được mã OTP 6 số qua Gmail để vào app.
+ *  Đăng nhập: bằng Google hoặc mã OTP gửi qua Gmail. Chỉ email có
+ *  trong sheet "NguoiDung" (trạng thái "Hoạt động") mới vào được app.
  *
  *  CÀI ĐẶT: xem hướng dẫn kèm theo. Lần đầu chạy hàm setup().
  * ============================================================
@@ -63,6 +63,10 @@ const DEFAULT_CONFIG = [
   ['SoNgayDangNhap', '30', 'Số ngày giữ đăng nhập trên mỗi thiết bị']
 ];
 
+// Client ID Google (OAuth "Web application") dùng cho nút "Đăng nhập bằng Google".
+// Để trống '' nếu chỉ muốn đăng nhập bằng mã gửi qua Gmail.
+const GOOGLE_CLIENT_ID = '';
+
 const OTP_TTL_SEC = 600;        // mã OTP có hiệu lực 10 phút
 const OTP_RESEND_SEC = 60;      // phải đợi 60 giây mới gửi lại
 const OTP_MAX_TRIES = 5;        // nhập sai tối đa 5 lần
@@ -92,7 +96,7 @@ function doGet(e) {
 /**
  * API cho giao diện chạy trên Vercel (hoặc nơi khác).
  * Giao diện gửi POST với Content-Type: text/plain và nội dung JSON:
- *   { "fn": "requestOtp" | "verifyOtp" | "publicInfo" | "api", "args": [...] }
+ *   { "fn": "loginGoogle" | "requestOtp" | "verifyOtp" | "publicInfo" | "api", "args": [...] }
  * Trả về { ok: true, data } hoặc { ok: false, error }.
  */
 function doPost(e) {
@@ -100,7 +104,7 @@ function doPost(e) {
   try {
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const args = Array.isArray(req.args) ? req.args : [];
-    const PUBLIC_FN = { publicInfo: publicInfo, requestOtp: requestOtp, verifyOtp: verifyOtp, api: api };
+    const PUBLIC_FN = { publicInfo: publicInfo, requestOtp: requestOtp, verifyOtp: verifyOtp, loginGoogle: loginGoogle, api: api };
     if (!Object.prototype.hasOwnProperty.call(PUBLIC_FN, req.fn)) throw new Error('Thao tác không hợp lệ.');
     out = { ok: true, data: PUBLIC_FN[req.fn].apply(null, args) };
   } catch (err) {
@@ -115,7 +119,7 @@ function jsonOut_(obj) {
 
 /** Thông tin công khai cho màn hình đăng nhập (không chứa dữ liệu khách). */
 function publicInfo() {
-  return { company: getConfig_().TenCongTy };
+  return { company: getConfig_().TenCongTy, googleClientId: GOOGLE_CLIENT_ID };
 }
 
 // ============================================================
@@ -228,11 +232,39 @@ function verifyOtp(email, code) {
 
   const u = findUser_(email);
   if (!u || u.TrangThai !== STATUS_ACTIVE) throw new Error('Tài khoản không còn quyền truy cập.');
+  return createSession_(u);
+}
 
+// ============================================================
+//  ĐĂNG NHẬP BẰNG GOOGLE
+//  Giao diện gửi lên "ID token" do Google cấp; máy chủ hỏi lại Google để
+//  xác minh, rồi chỉ cho vào nếu Gmail nằm trong cột Email của sheet NguoiDung.
+// ============================================================
+function loginGoogle(idToken) {
+  if (!GOOGLE_CLIENT_ID) throw new Error('Chưa cấu hình GOOGLE_CLIENT_ID trong Code.gs.');
+  if (!idToken || typeof idToken !== 'string' || idToken.length > 8000) throw new Error('Dữ liệu đăng nhập Google không hợp lệ.');
+  const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('Phiên đăng nhập Google không hợp lệ hoặc đã hết hạn. Vui lòng bấm đăng nhập lại.');
+  const c = JSON.parse(res.getContentText());
+  if (c.aud !== GOOGLE_CLIENT_ID) throw new Error('Đăng nhập Google không dành cho ứng dụng này.');
+  if (['accounts.google.com', 'https://accounts.google.com'].indexOf(c.iss) < 0) throw new Error('Nguồn đăng nhập không hợp lệ.');
+  if (String(c.email_verified) !== 'true') throw new Error('Email Google này chưa được xác minh.');
+  if (Number(c.exp) * 1000 < Date.now()) throw new Error('Phiên đăng nhập Google đã hết hạn. Vui lòng bấm đăng nhập lại.');
+
+  const email = normEmail_(c.email);
+  const u = findUser_(email);
+  if (!u || u.TrangThai !== STATUS_ACTIVE) {
+    throw new Error('Gmail ' + email + ' chưa có trong danh sách được phép. Vui lòng liên hệ quản trị viên.');
+  }
+  return createSession_(u);
+}
+
+/** Tạo phiên đăng nhập (dùng chung cho Google và mã OTP). */
+function createSession_(u) {
   const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
   const days = Number(getConfig_().SoNgayDangNhap) || 30;
   const props = PropertiesService.getScriptProperties();
-  props.setProperty('S_' + sha256_(token), JSON.stringify({ e: email, x: Date.now() + days * 86400000 }));
+  props.setProperty('S_' + sha256_(token), JSON.stringify({ e: normEmail_(u.Email), x: Date.now() + days * 86400000 }));
   cleanupSessions_();
 
   // Ghi thời điểm đăng nhập cuối

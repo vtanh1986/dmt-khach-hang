@@ -52,6 +52,9 @@
   .login-card .sub{text-align:center;color:var(--muted);margin-bottom:10px;font-size:14px}
   .otp{text-align:center;font-size:26px!important;letter-spacing:10px;font-weight:700}
   .msg{margin-top:12px;font-size:14px;min-height:20px}
+  .gbtn{display:flex;justify-content:center;min-height:44px;margin:14px 0 6px}
+  .center{text-align:center}
+  .btn.small{font-size:13px;font-weight:500}
   .msg.err{color:var(--red)} .msg.ok{color:var(--green)}
 
   /* Header + tabbar */
@@ -149,7 +152,12 @@
     <div class="logo">☀️</div>
     <h1 id="loginCompany">Điện mặt trời</h1>
     <div class="sub">Quản lý khách hàng</div>
-    <div id="stepEmail">
+    <div id="stepGoogle" class="hidden">
+      <div id="gBtn" class="gbtn"></div>
+      <p class="muted small center">Chỉ Gmail có trong danh sách được phép mới vào được app.</p>
+      <button class="btn ghost block small" id="btnUseOtp">Không dùng được nút Google? Đăng nhập bằng mã gửi qua Gmail</button>
+    </div>
+    <div id="stepEmail" class="hidden">
       <label for="loginEmail">Email Gmail của bạn</label>
       <input id="loginEmail" type="email" placeholder="ten@gmail.com" autocomplete="email">
       <button class="btn primary block" id="btnSendOtp">Gửi mã đăng nhập</button>
@@ -160,6 +168,9 @@
       <input id="loginCode" class="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
       <button class="btn primary block" id="btnVerify">Đăng nhập</button>
       <button class="btn ghost block" id="btnBack">← Đổi email / gửi lại mã</button>
+    </div>
+    <div id="stepBackGoogle" class="hidden">
+      <button class="btn ghost block small" id="btnUseGoogle">← Quay lại đăng nhập bằng Google</button>
     </div>
     <div id="loginMsg" class="msg"></div>
   </div>
@@ -295,11 +306,52 @@ function options(list, sel, blank) {
 /* ============================================================
    ĐĂNG NHẬP
    ============================================================ */
+var G = { clientId: '', ready: false, useOtp: false };
 function showLogin(msg, isErr) {
   $('app').classList.add('hidden'); $('login').classList.remove('hidden');
-  $('stepEmail').classList.remove('hidden'); $('stepCode').classList.add('hidden');
+  var google = G.ready && !G.useOtp;
+  $('stepGoogle').classList.toggle('hidden', !google);
+  $('stepEmail').classList.toggle('hidden', google);
+  $('stepCode').classList.add('hidden');
+  $('stepBackGoogle').classList.toggle('hidden', !(G.ready && G.useOtp));
   $('loginEmail').value = load(EMAIL_KEY) || '';
   setLoginMsg(msg || '', isErr);
+}
+
+/* ---- Đăng nhập bằng Google ---- */
+function setupGoogle(clientId) {
+  if (!clientId || IN_GAS) return;
+  G.clientId = clientId;
+  var s = document.createElement('script');
+  s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+  s.onload = function () {
+    try {
+      window.google.accounts.id.initialize({
+        client_id: clientId, callback: onGoogleCredential,
+        ux_mode: 'popup', auto_select: false, cancel_on_tap_outside: true
+      });
+      window.google.accounts.id.renderButton($('gBtn'), {
+        theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: 'vi', width: 280
+      });
+      G.ready = true;
+      if (!S.token && !$('login').classList.contains('hidden')) {
+        var m = $('loginMsg').textContent;
+        showLogin(m === 'Đang tải...' ? '' : m, $('loginMsg').classList.contains('err'));
+      }
+    } catch (e) { /* không tải được Google: dùng mã OTP */ }
+  };
+  document.head.appendChild(s);
+}
+function onGoogleCredential(resp) {
+  if (!resp || !resp.credential) { setLoginMsg('Không nhận được thông tin đăng nhập từ Google.', true); return; }
+  setLoginMsg('Đang kiểm tra quyền truy cập...');
+  loading(true);
+  run('loginGoogle', resp.credential).then(function (res) {
+    loading(false);
+    S.token = res.token; store(TOKEN_KEY, res.token);
+    setLoginMsg('');
+    startApp();
+  }, function (e) { loading(false); setLoginMsg(errMsg(e), true); });
 }
 function setLoginMsg(m, isErr) { var el = $('loginMsg'); el.textContent = m; el.className = 'msg ' + (m ? (isErr ? 'err' : 'ok') : ''); }
 
@@ -338,6 +390,7 @@ function logout() {
   var t = S.token;
   S.token = null; store(TOKEN_KEY, null);
   if (t) run('api', t, 'logout', {}).catch(function () {});
+  try { if (G.ready) window.google.accounts.id.disableAutoSelect(); } catch (e) {}
   showLogin('Đã đăng xuất.');
 }
 
@@ -788,6 +841,8 @@ $('modal').addEventListener('click', function (e) { if (e.target === this) close
 $('btnSendOtp').addEventListener('click', sendOtp);
 $('btnVerify').addEventListener('click', submitOtp);
 $('btnBack').addEventListener('click', function () { showLogin(''); });
+$('btnUseOtp').addEventListener('click', function () { G.useOtp = true; showLogin(''); });
+$('btnUseGoogle').addEventListener('click', function () { G.useOtp = false; showLogin(''); });
 $('loginEmail').addEventListener('keydown', function (e) { if (e.key === 'Enter') sendOtp(); });
 $('loginCode').addEventListener('input', function () { if (digits(this.value).length === 6) submitOtp(); });
 
@@ -799,11 +854,20 @@ $('loginCode').addEventListener('input', function () { if (digits(this.value).le
     showLogin('Chưa cấu hình link API: mở file public/config.js trên GitHub và dán link Apps Script vào API_URL.', true);
     return;
   }
+  S.token = load(TOKEN_KEY);
+  if (!S.token) { $('login').classList.remove('hidden'); setLoginMsg('Đang tải...'); }
   run('publicInfo').then(function (p) {
     if (p && p.company) { $('loginCompany').textContent = p.company; document.title = p.company + ' – Quản lý khách hàng'; }
-  }).catch(function () {});
-  S.token = load(TOKEN_KEY);
-  if (S.token) startApp(); else showLogin('');
+    var hasGoogle = !!(p && p.googleClientId) && !IN_GAS;
+    if (hasGoogle) setupGoogle(p.googleClientId);
+    if (!S.token) {
+      if (hasGoogle) setTimeout(function () { if (!G.ready && !S.token) showLogin(''); }, 5000);
+      else showLogin('');
+    }
+  }, function (e) {
+    if (!S.token) showLogin('Không kết nối được máy chủ: ' + errMsg(e), true);
+  });
+  if (S.token) startApp();
 })();
 </script>
 </body>
