@@ -26,7 +26,8 @@ const HEADERS = {
     'NguonKhach', 'TienDienThang', 'SanLuongThang_kWh', 'LoaiDien', 'GioHoatDong',
     'LoaiMai', 'DienTichMai_m2', 'CongSuatDuKien_kWp',
     'GiaiDoan', 'LyDoTuChoi', 'NhanVienPhuTrach', 'NgayLienHeTiep', 'GhiChu',
-    'NgayTao', 'NguoiTao', 'NgayCapNhat', 'DaXoa'
+    'NgayTao', 'NguoiTao', 'NgayCapNhat', 'DaXoa',
+    'DaTiepNhan', 'NgayGiao', 'NguoiGiao'
   ],
   ChamSoc: ['MaCS', 'MaKH', 'Ngay', 'HinhThuc', 'NoiDung', 'KetQua', 'GiaiDoanSau', 'NgayHenTiep', 'NguoiGhi'],
   CauHinh: ['Khoa', 'GiaTri', 'MoTa']
@@ -327,6 +328,7 @@ function api(token, action, data) {
     case 'listUsers': requireAdmin_(user); return listUsers_();
     case 'saveUser': requireAdmin_(user); return saveUser_(user, data);
     case 'checkDup': return checkDup_(user, data);
+    case 'acceptCustomer': return acceptCustomer_(user, data.MaKH);
     case 'listDupPairs': requireAdmin_(user); return listDupPairs_();
     case 'ignoreDup': requireAdmin_(user); return ignoreDup_(data.a, data.b);
     case 'mergeCustomers': requireAdmin_(user); return mergeCustomers_(user, data.keep, data.remove);
@@ -410,11 +412,23 @@ function logsFor_(ma) {
 }
 
 // ---------- LƯU KHÁCH HÀNG ----------
+/** Tự thêm các cột mới vào sheet (không cần chạy lại setup) */
+function ensureCols_(name) {
+  const sh = sheet_(name);
+  const cur = headerRow_(sh);
+  const missing = HEADERS[name].filter(function (h) { return cur.indexOf(h) < 0; });
+  if (missing.length) {
+    sh.getRange(1, cur.length + 1, 1, missing.length).setValues([missing]).setFontWeight('bold').setBackground('#fde68a');
+    delete _hdr[sh.getName()];
+  }
+  return sh;
+}
+
 function saveCustomer_(user, d) {
   const cfg = getConfig_();
   const lock = getLock_();
   try {
-    const sh = sheet_(SHEET.CUSTOMERS);
+    const sh = ensureCols_(SHEET.CUSTOMERS);
     const headers = headerRow_(sh);
     const all = readTable_(SHEET.CUSTOMERS);
     const now = nowStr_();
@@ -479,6 +493,15 @@ function saveCustomer_(user, d) {
       merged.DaXoa = false;
     }
     merged.NgayCapNhat = now;
+    // Khách được giao cho người khác (tạo mới hoặc chuyển phụ trách) → đánh dấu "khách mới" cho người đó
+    const assignedNow = isNew || normEmail_(rec.NhanVienPhuTrach) !== merged.NhanVienPhuTrach;
+    if (assignedNow) {
+      if (merged.NhanVienPhuTrach !== user.email) {
+        merged.DaTiepNhan = false; merged.NgayGiao = now; merged.NguoiGiao = user.email;
+      } else {
+        merged.DaTiepNhan = true;
+      }
+    }
 
     const row = headers.map(function (h) { return toCell_(h, merged[h]); });
     const newLogs = [];
@@ -499,6 +522,17 @@ function saveCustomer_(user, d) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function isNotAccepted_(c) {
+  return c.DaTiepNhan === false || String(c.DaTiepNhan).toUpperCase() === 'FALSE';
+}
+/** Người phụ trách mở xem khách mới được giao → đánh dấu đã tiếp nhận */
+function acceptCustomer_(user, ma) {
+  const rec = findCustomerFast_(ma);
+  if (normEmail_(rec.NhanVienPhuTrach) !== user.email || !isNotAccepted_(rec)) return { ok: true, changed: false };
+  updateCells_(SHEET.CUSTOMERS, rec._row, { DaTiepNhan: true });
+  return { ok: true, changed: true };
 }
 
 function deleteCustomer_(user, ma) {
@@ -542,6 +576,7 @@ function addLog_(user, d) {
     });
 
     const upd = { GiaiDoan: newStage, LyDoTuChoi: lyDo, NgayLienHeTiep: nextDate, NgayCapNhat: nowStr_() };
+    if (isNotAccepted_(rec) && normEmail_(rec.NhanVienPhuTrach) === user.email) upd.DaTiepNhan = true;
     updateCells_(SHEET.CUSTOMERS, rec._row, upd);
     const customer = pub_(Object.assign({}, rec, upd));
     return { customer: customer, log: log };

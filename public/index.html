@@ -167,6 +167,13 @@
   #toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:120;background:#111827;color:#fff;
     padding:10px 16px;border-radius:10px;font-size:14px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s}
   #toast.show{opacity:1} #toast.err{background:var(--red)} #toast.ok{background:var(--green)}
+  .bell{position:relative;border:1px solid var(--line);background:#fff;border-radius:10px;width:40px;height:36px;font-size:18px;cursor:pointer;flex:0 0 auto}
+  .bell.has{border-color:#fca5a5;background:#fff5f5;animation:ring 1.6s ease-in-out 2}
+  .bell-count{position:absolute;top:-7px;right:-7px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--red);color:#fff;font-size:11px;font-weight:800;line-height:19px;text-align:center;border:2px solid #fff}
+  @keyframes ring{0%,100%{transform:rotate(0)}10%,30%{transform:rotate(-14deg)}20%,40%{transform:rotate(14deg)}50%{transform:rotate(0)}}
+  .badge.new{background:var(--red);color:#fff}
+  .sec.new-sec .sec-title h3{color:var(--red)}
+  .sec.new-sec .card{border-color:#fecaca;background:#fffafa}
   .user-row{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer}
 
   /* Bản đồ */
@@ -323,6 +330,7 @@
   <header><div class="in">
     <div class="brand"><img src="favicon.png" alt="" class="brand-ic"><span id="brandName"></span></div>
     <div class="who"><b id="whoName"></b><br><span id="whoRole"></span></div>
+    <button class="bell" id="bell" data-act="bell" title="Khách mới được giao cho bạn" aria-label="Khách mới được giao">🔔<span id="bellCount" class="bell-count hidden"></span></button>
     <button class="btn sm" data-act="logout">Đăng xuất</button>
   </div></header>
   <main class="wrap" id="view"></main>
@@ -594,8 +602,12 @@ function syncNow() {
   syncing = true;
   return call('bootstrap', {}, { silent: true }).then(function (res) {
     syncing = false;
+    var before = myNewList().map(function (c) { return c.MaKH; });
     applyBoot(res);
+    var fresh = myNewList().filter(function (c) { return before.indexOf(c.MaKH) < 0; });
+    if (fresh.length) toast('🔔 Bạn có ' + fresh.length + ' khách mới được giao', 'ok');
     refreshViewAfterSync();
+    updateBell();
   }, function (e) {
     syncing = false;
     var m = errMsg(e);
@@ -616,6 +628,10 @@ function refreshViewAfterSync() {
   if (S.tab === 'map') { drawMarkers(false); return; }
   if (S.tab === 'today') { renderToday(); window.scrollTo(0, y); }
 }
+setInterval(function () {
+  // Đang mở app: 3 phút cập nhật 1 lần để chuông báo khách mới
+  if (document.visibilityState === 'visible' && S.token && S.user && Date.now() - (S.lastSync || 0) > 170000) syncNow();
+}, 30000);
 document.addEventListener('visibilitychange', function () {
   // Quay lại app sau hơn 2 phút: tự cập nhật nền
   if (document.visibilityState === 'visible' && S.token && S.user && Date.now() - (S.lastSync || 0) > 120000) syncNow();
@@ -629,7 +645,25 @@ function setTab(t) {
   if (t === 'new') { S.tab = 'list'; openForm(null); return; }
   render();
 }
+/* ---- Khách mới được giao cho tôi ---- */
+function isNewForMe(c) {
+  return !!S.user && (c.DaTiepNhan === false || String(c.DaTiepNhan).toUpperCase() === 'FALSE') &&
+    String(c.NhanVienPhuTrach || '').toLowerCase() === S.user.email;
+}
+function myNewList() {
+  return S.customers.filter(isNewForMe).sort(function (a, b) { return String(b.NgayGiao || '').localeCompare(String(a.NgayGiao || '')); });
+}
+function updateBell() {
+  var n = S.user ? myNewList().length : 0;
+  var b = $('bell'), c = $('bellCount');
+  if (!b) return;
+  c.textContent = n > 99 ? '99+' : String(n);
+  c.classList.toggle('hidden', n === 0);
+  b.classList.toggle('has', n > 0);
+  b.title = n ? 'Bạn có ' + n + ' khách mới được giao' : 'Không có khách mới được giao';
+}
 function render() {
+  updateBell();
   document.querySelectorAll('.tabbar button').forEach(function (b) {
     b.classList.toggle('on', b.dataset.tab === S.tab && !S.view);
   });
@@ -656,7 +690,8 @@ function custCard(c) {
   var place = c.TinhThanh || c.DiaChi || '';
   return '<div class="card cust" data-act="open" data-id="' + esc(c.MaKH) + '">' +
     '<div class="r1"><div class="nm">' + (c._pending ? '⏳ ' : '') + (c.LoaiKH === BIZ ? '🏭 ' : '🏠 ') + esc(custName(c)) + '</div>' +
-    '<span class="badge ' + stageClass(c.GiaiDoan) + '">' + esc(c.GiaiDoan) + '</span></div>' +
+    '<span>' + (isNewForMe(c) ? '<span class="badge new">MỚI</span> ' : '') + '<span class="badge ' + stageClass(c.GiaiDoan) + '">' + esc(c.GiaiDoan) + '</span></span></div>' +
+    (isNewForMe(c) ? '<div class="r3" style="color:var(--red);font-weight:600">🆕 Giao bởi ' + esc(staffName(c.NguoiGiao)) + (c.NgayGiao ? ' · ' + esc(fmtDate(c.NgayGiao)) : '') + '</div>' : '') +
     '<div class="r2">📞 ' + esc(c.SoDienThoai) + (c.LoaiKH === BIZ && c.HoTen ? ' · ' + esc(c.HoTen) : '') + (place ? ' · ' + esc(place) : '') + '</div>' +
     ((due || S.user.role === 'admin') ? '<div class="r3">' + due + (S.user.role === 'admin' ? (due ? ' · ' : '') + '👤 ' + esc(staffName(c.NhanVienPhuTrach)) : '') + '</div>' : '') +
     '</div>';
@@ -688,6 +723,7 @@ function renderToday() {
     '<div class="kpi"><b>' + open.filter(function (c) { return !isWon(c.GiaiDoan); }).length + '</b><span>Đang chăm sóc</span></div>' +
     '<div class="kpi"><b style="color:var(--green)">' + won + '</b><span>Đã chốt</span></div></div>' +
     (chips ? '<div class="chips">' + chips + '</div>' : '') +
+    (myNewList().length ? section('🆕 Khách mới được giao cho bạn', myNewList(), '').replace('<section class="sec">', '<section class="sec new-sec" id="newSec">') : '') +
     '<div class="sections">' +
     section('🔴 Quá hạn liên hệ', overdue, 'Không có khách quá hạn 👍') +
     section('🟠 Cần liên hệ hôm nay', today, 'Hôm nay chưa có lịch hẹn') +
@@ -774,6 +810,11 @@ function fieldText(k, v) {
 }
 function openCustomer(ma) {
   var c = S.customers.filter(function (x) { return x.MaKH === ma; })[0];
+  if (c && isNewForMe(c)) {
+    // Mở xem khách mới được giao → coi như đã tiếp nhận
+    c.DaTiepNhan = true; saveCache(); updateBell();
+    call('acceptCustomer', { MaKH: ma }, { silent: true }).catch(function () {});
+  }
   if (c && S.logs[ma]) {
     // Có sẵn trên máy: hiện ngay, không phải chờ máy chủ
     S.detail = { customer: c, logs: S.logs[ma] }; S.view = 'detail'; render(); scrollTop();
@@ -1439,6 +1480,11 @@ var ACTIONS = {
   open: function (ds) { openCustomer(ds.id); },
   back: function () { S.view = null; render(); },
   stage: function (ds) { S.filter = { q: '', stage: ds.stage, type: '', sched: '', staff: '' }; setTab('list'); },
+  bell: function () {
+    if (!myNewList().length) { toast('Chưa có khách mới được giao cho bạn'); return; }
+    setTab('today');
+    var el = $('newSec'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
   pendingNote: function () { toast('Đang lưu, vui lòng đợi vài giây…'); },
   showNoLoc: function () { S.filter = { q: '', stage: '', type: '', sched: 'noloc', staff: '' }; setTab('list'); },
   locateMe: function () { locateMe(); },
