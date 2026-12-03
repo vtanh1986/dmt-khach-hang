@@ -1403,7 +1403,10 @@ function initMap(vectorStyle) {
     maxZoom: 19, subdomains: 'abc', attribution: '© OpenStreetMap France'
   });
   var sat = L.layerGroup([
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Ảnh vệ tinh © Esri' }),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      // Nhiều vùng chỉ có ảnh nét tới mức 17: sâu hơn thì phóng to ảnh mức 17 thay vì hiện ô xám "Map data not yet available"
+      maxZoom: 19, maxNativeZoom: 17, attribution: 'Ảnh vệ tinh © Esri'
+    }),
     roads()
   ]);
   // Nền vector đè lên nền ảnh (chỉ tên đường): trong lúc vector đang tải vẫn thấy đường phố
