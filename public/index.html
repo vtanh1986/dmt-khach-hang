@@ -663,17 +663,24 @@ function isNewForMe(c) {
   return !!S.user && (c.DaTiepNhan === false || String(c.DaTiepNhan).toUpperCase() === 'FALSE') &&
     String(c.NhanVienPhuTrach || '').toLowerCase() === S.user.email;
 }
+function isPendingAccept(c) { return c.DaTiepNhan === false || String(c.DaTiepNhan).toUpperCase() === 'FALSE'; }
+// Chuông: nhân viên = khách mới giao cho mình; quản trị = mọi khách đã giao mà người nhận chưa tiếp nhận
+function bellList() {
+  if (!S.user) return [];
+  if (S.user.role !== 'admin') return myNewList();
+  return S.customers.filter(isPendingAccept).sort(function (a, b) { return String(b.NgayGiao || '').localeCompare(String(a.NgayGiao || '')); });
+}
 function myNewList() {
   return S.customers.filter(isNewForMe).sort(function (a, b) { return String(b.NgayGiao || '').localeCompare(String(a.NgayGiao || '')); });
 }
 function updateBell() {
-  var n = S.user ? myNewList().length : 0;
+  var n = bellList().length, adm = S.user && S.user.role === 'admin';
   var b = $('bell'), c = $('bellCount');
   if (!b) return;
   c.textContent = n > 99 ? '99+' : String(n);
   c.classList.toggle('hidden', n === 0);
   b.classList.toggle('has', n > 0);
-  b.title = n ? 'Bạn có ' + n + ' khách mới được giao' : 'Không có khách mới được giao';
+  b.title = adm ? (n ? n + ' khách đã giao chưa được tiếp nhận' : 'Không có khách nào chờ tiếp nhận') : (n ? 'Bạn có ' + n + ' khách mới được giao' : 'Không có khách mới được giao');
 }
 function render() {
   updateBell();
@@ -704,7 +711,8 @@ function custCard(c) {
   return '<div class="card cust" data-act="open" data-id="' + esc(c.MaKH) + '">' +
     '<div class="r1"><div class="nm">' + (c._pending ? '⏳ ' : '') + (c.LoaiKH === BIZ ? '🏭 ' : '🏠 ') + esc(custName(c)) + '</div>' +
     '<span>' + (isNewForMe(c) ? '<span class="badge new">MỚI</span> ' : '') + '<span class="badge ' + stageClass(c.GiaiDoan) + '">' + esc(c.GiaiDoan) + '</span></span></div>' +
-    (isNewForMe(c) ? '<div class="r3" style="color:var(--red);font-weight:600">🆕 Giao bởi ' + esc(staffName(c.NguoiGiao)) + (c.NgayGiao ? ' · ' + esc(fmtDate(c.NgayGiao)) : '') + '</div>' : '') +
+    (isNewForMe(c) ? '<div class="r3" style="color:var(--red);font-weight:600">🆕 Giao bởi ' + esc(staffName(c.NguoiGiao)) + (c.NgayGiao ? ' · ' + esc(fmtDate(c.NgayGiao)) : '') + '</div>' :
+      (S.user && S.user.role === 'admin' && isPendingAccept(c) ? '<div class="r3" style="color:var(--red);font-weight:600">⏳ ' + esc(staffName(c.NhanVienPhuTrach)) + ' chưa tiếp nhận' + (c.NgayGiao ? ' · giao ' + esc(fmtDate(c.NgayGiao)) : '') + '</div>' : '')) +
     '<div class="r2">📞 ' + esc(c.SoDienThoai) + (c.LoaiKH === BIZ && c.HoTen ? ' · ' + esc(c.HoTen) : '') + (place ? ' · ' + esc(place) : '') + '</div>' +
     ((due || S.user.role === 'admin') ? '<div class="r3">' + due + (S.user.role === 'admin' ? (due ? ' · ' : '') + '👤 ' + esc(staffName(c.NhanVienPhuTrach)) : '') + '</div>' : '') +
     '</div>';
@@ -724,11 +732,6 @@ function renderToday() {
   var nosched = open.filter(function (c) { return !c.NgayLienHeTiep; });
   var won = S.customers.filter(function (c) { return isWon(c.GiaiDoan); }).length;
 
-  var cntStage = function (st) { return S.customers.filter(function (c) { return c.GiaiDoan === st; }).length; };
-  var chips = (S.cfg.GiaiDoan || []).map(function (st) {
-    var n = cntStage(st);
-    return '<span class="chip' + (n ? '' : ' zero') + '" data-act="stage" data-stage="' + esc(st) + '"><span class="badge ' + stageClass(st) + '">' + esc(st) + '</span><b>' + n + '</b></span>';
-  }).join('');
   var wait = S.customers.filter(function (c) { return stageClass(c.GiaiDoan) === 'wait'; }).length;
   var bad = S.customers.filter(function (c) { return stageClass(c.GiaiDoan) === 'bad'; }).length;
   var care = S.customers.filter(isCaring).length;
@@ -744,8 +747,7 @@ function renderToday() {
     kpi('k-late', overdue.length, 'Quá hạn hẹn', ' data-act="showLate"') +
     kpi('k-wait', wait, 'Tạm hoãn', ' data-act="stage" data-stage="Tạm hoãn"') +
     kpi('k-bad', bad, 'Từ chối', ' data-act="stage" data-stage="' + esc(rejectStage()) + '"') + '</div>' +
-    (S.customers.length ? '<div class="stage-row"><span class="lbl">Theo giai đoạn:</span>' + chips + '</div>' : '') +
-    (myNewList().length ? section('🆕 Khách mới được giao cho bạn', myNewList(), '').replace('<section class="sec">', '<section class="sec new-sec" id="newSec">') : '') +
+    (bellList().length ? section(S.user.role === 'admin' ? '⏳ Khách đã giao, chưa tiếp nhận' : '🆕 Khách mới được giao cho bạn', bellList(), '').replace('<section class="sec">', '<section class="sec new-sec" id="newSec">') : '') +
     '<div class="sections">' +
     section('🔴 Quá hạn liên hệ', overdue, 'Không có khách quá hạn 👍') +
     section('🟠 Cần liên hệ hôm nay', today, 'Hôm nay chưa có lịch hẹn') +
@@ -1516,7 +1518,7 @@ var ACTIONS = {
   back: function () { S.view = null; render(); },
   stage: function (ds) { S.filter = { q: '', stage: ds.stage, type: '', sched: '', staff: '' }; setTab('list'); },
   bell: function () {
-    if (!myNewList().length) { toast('Chưa có khách mới được giao cho bạn'); return; }
+    if (!bellList().length) { toast(S.user.role === 'admin' ? 'Không có khách nào chờ nhân viên tiếp nhận' : 'Chưa có khách mới được giao cho bạn'); return; }
     setTab('today');
     var el = $('newSec'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
