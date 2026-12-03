@@ -1045,12 +1045,12 @@ function initMap() {
   if (S.tab !== 'map' || S.view || !$('map')) return;
   if (MAP.map) { MAP.map.remove(); MAP.map = null; }
   $('map').innerHTML = '';
-  // Bản đồ đường phố: CARTO (dự phòng: Esri) — máy chủ OpenStreetMap gốc hay chặn truy cập từ Việt Nam
-  var street = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    maxZoom: 20, subdomains: 'abcd', attribution: '© OpenStreetMap · © CARTO'
+  // Bản đồ đường phố: Esri (dự phòng: OpenStreetMap Pháp). Máy chủ OSM gốc chặn truy cập, CARTO đòi khóa API.
+  var street = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, attribution: '© Esri, HERE, Garmin, OpenStreetMap'
   });
-  var streetEsri = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 19, attribution: '© Esri'
+  var streetEsri = L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {
+    maxZoom: 19, subdomains: 'abc', attribution: '© OpenStreetMap France'
   });
   var sat = L.layerGroup([
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Ảnh vệ tinh © Esri' }),
@@ -1058,7 +1058,7 @@ function initMap() {
   ]);
   MAP.map = L.map('map', { layers: [street], zoomControl: true }).setView([18.68, 105.68], 9); // mặc định: Nghệ An
   var layersCtl = L.control.layers({ 'Bản đồ': street, 'Vệ tinh': sat }, null, { position: 'topright', collapsed: true }).addTo(MAP.map);
-  // Nếu bản đồ chính không tải được thì tự chuyển sang Esri
+  // Nếu bản đồ chính không tải được thì tự chuyển sang nguồn dự phòng
   var ok = 0, bad = 0, switched = false;
   street.on('tileload', function () { ok++; });
   street.on('tileerror', function () {
