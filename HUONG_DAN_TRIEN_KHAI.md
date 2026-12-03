@@ -1,0 +1,50 @@
+# Hướng dẫn triển khai – Quản lý khách hàng Điện mặt trời
+
+App gồm 2 phần:
+
+| Phần | Chạy ở đâu | Làm gì |
+|---|---|---|
+| `apps-script/Code.gs` | Google Apps Script (gắn với 1 Google Sheet) | Lưu dữ liệu vào Sheet, gửi mã đăng nhập qua Gmail, kiểm tra quyền |
+| `public/` | Vercel (tự cập nhật mỗi khi sửa trên GitHub) | Giao diện cho nhân viên dùng trên điện thoại và máy tính |
+
+---
+
+## Bước 1 – Cài phần máy chủ (Google Apps Script)
+
+1. Tạo một Google Sheet mới, mở **Tiện ích mở rộng → Apps Script**.
+2. Xóa hết nội dung file `Mã.gs`, rồi dán toàn bộ nội dung file **`apps-script/Code.gs`**. Bấm 💾 Lưu.
+   *(Nếu trước đây bạn đã dán file `Index.html` thì cứ để nguyên. File này chỉ là giao diện dự phòng.)*
+3. Chọn hàm **setup** rồi bấm **▶ Chạy**, sau đó cấp quyền: **Xem xét quyền → chọn Gmail → Nâng cao → Đi tới … → Cho phép**.
+4. Vào **Triển khai → Tùy chọn triển khai mới → ⚙️ Ứng dụng web**:
+   - *Thực thi dưới dạng*: **Tôi**
+   - *Người có quyền truy cập*: **Bất kỳ ai** ⚠️ Bắt buộc chọn đúng mục này. Nếu chọn "Bất kỳ ai có tài khoản Google" thì giao diện Vercel sẽ không kết nối được.
+5. Bấm **Triển khai** và sao chép **URL ứng dụng web** (dạng `https://script.google.com/macros/s/.../exec`).
+6. Kiểm tra: dán URL vào trình duyệt, thêm `?ping=1` vào cuối rồi Enter. Thấy chữ `"ok":true` là API đã chạy.
+
+## Bước 2 – Dán link API vào GitHub
+
+1. Mở repo trên GitHub, vào file **`public/config.js`** và bấm ✏️ (Edit).
+2. Dán link vào giữa hai dấu nháy: `API_URL: 'https://script.google.com/macros/s/.../exec'`
+3. Bấm **Commit changes**. Khoảng 30 giây sau, Vercel tự cập nhật.
+
+## Bước 3 – Dùng app
+
+- Mở link Vercel (dạng `https://dmt-khach-hang.vercel.app`).
+- Đăng nhập bằng Gmail đã chạy `setup` (đó là quản trị viên đầu tiên). Mã 6 số sẽ được gửi về Gmail.
+- Vào tab **⚙️ Quản trị** để thêm Gmail của nhân viên.
+- Trên điện thoại: mở link bằng Chrome (Android) hoặc Safari (iPhone), rồi chọn **Thêm vào màn hình chính** để dùng như một app.
+
+---
+
+## Khi cần sửa / nâng cấp
+
+- **Sửa giao diện** (file trong `public/`): sửa trên GitHub rồi commit. Vercel tự cập nhật.
+- **Sửa `Code.gs`**: dán code mới vào Apps Script, rồi chọn **Triển khai → Quản lý triển khai → ✏️ → Phiên bản: Phiên bản mới → Triển khai**. Làm như vậy thì link API giữ nguyên, không phải sửa `config.js`.
+- **Danh mục** (giai đoạn, nguồn khách, lý do từ chối, tên công ty…): sửa trong sheet **CauHinh**.
+
+## Lưu ý
+
+- Gmail cá nhân gửi được khoảng 100 email/ngày qua script. Mỗi lần đăng nhập tốn 1 email, đăng nhập được giữ 30 ngày.
+- Link API nằm công khai trong `config.js` cũng không sao: mọi thao tác đều cần mã OTP gửi về Gmail có trong danh sách được phép.
+- Không đổi tên các sheet và tên cột ở hàng 1.
+- Chỉ chia sẻ file Google Sheet gốc cho quản lý.

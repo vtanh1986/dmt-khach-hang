@@ -1,0 +1,701 @@
+/**
+ * ============================================================
+ *  QUẢN LÝ KHÁCH HÀNG ĐIỆN MẶT TRỜI — Giai đoạn 1
+ *  Google Apps Script Web App + Google Sheets
+ *
+ *  Đăng nhập: chỉ email có trong sheet "NguoiDung" (trạng thái
+ *  "Hoạt động") mới nhận được mã OTP 6 số qua Gmail để vào app.
+ *
+ *  CÀI ĐẶT: xem hướng dẫn kèm theo. Lần đầu chạy hàm setup().
+ * ============================================================
+ */
+
+// ---------- CẤU HÌNH CỐ ĐỊNH ----------
+const SHEET = {
+  USERS: 'NguoiDung',
+  CUSTOMERS: 'KhachHang',
+  LOGS: 'ChamSoc',
+  CONFIG: 'CauHinh'
+};
+
+const HEADERS = {
+  NguoiDung: ['Email', 'HoTen', 'VaiTro', 'TrangThai', 'NgayTao', 'DangNhapCuoi'],
+  KhachHang: [
+    'MaKH', 'LoaiKH', 'HoTen', 'TenDoanhNghiep', 'MaSoThue', 'ChucVu',
+    'SoDienThoai', 'Zalo', 'Email', 'DiaChi', 'TinhThanh', 'ViDo', 'KinhDo',
+    'NguonKhach', 'TienDienThang', 'SanLuongThang_kWh', 'LoaiDien', 'GioHoatDong',
+    'LoaiMai', 'DienTichMai_m2', 'CongSuatDuKien_kWp',
+    'GiaiDoan', 'LyDoTuChoi', 'NhanVienPhuTrach', 'NgayLienHeTiep', 'GhiChu',
+    'NgayTao', 'NguoiTao', 'NgayCapNhat', 'DaXoa'
+  ],
+  ChamSoc: ['MaCS', 'MaKH', 'Ngay', 'HinhThuc', 'NoiDung', 'KetQua', 'GiaiDoanSau', 'NgayHenTiep', 'NguoiGhi'],
+  CauHinh: ['Khoa', 'GiaTri', 'MoTa']
+};
+
+const ROLE_ADMIN = 'Quản trị';
+const ROLE_SALE = 'Nhân viên';
+const STATUS_ACTIVE = 'Hoạt động';
+const STATUS_LOCKED = 'Khóa';
+const TYPE_HOME = 'Hộ gia đình';
+const TYPE_BIZ = 'Doanh nghiệp / Nhà xưởng';
+
+const DATE_ONLY_COLS = ['NgayLienHeTiep', 'NgayHenTiep'];
+const TEXT_COLS = ['SoDienThoai', 'Zalo', 'MaSoThue'];
+const NUM_COLS = ['ViDo', 'KinhDo', 'TienDienThang', 'SanLuongThang_kWh', 'DienTichMai_m2', 'CongSuatDuKien_kWp'];
+const CUSTOMER_EDITABLE = [
+  'LoaiKH', 'HoTen', 'TenDoanhNghiep', 'MaSoThue', 'ChucVu', 'SoDienThoai', 'Zalo', 'Email',
+  'DiaChi', 'TinhThanh', 'ViDo', 'KinhDo', 'NguonKhach', 'TienDienThang', 'SanLuongThang_kWh',
+  'LoaiDien', 'GioHoatDong', 'LoaiMai', 'DienTichMai_m2', 'CongSuatDuKien_kWp',
+  'GiaiDoan', 'LyDoTuChoi', 'NgayLienHeTiep', 'GhiChu'
+];
+
+const DEFAULT_CONFIG = [
+  ['TenCongTy', 'Điện mặt trời', 'Tên hiển thị trên app và trong email mã đăng nhập'],
+  ['GiaiDoan', 'Mới tiếp cận;Đã tư vấn;Hẹn khảo sát;Đã khảo sát;Đã gửi báo giá;Đàm phán;Ký hợp đồng;Đang lắp đặt;Đã bàn giao;Tạm hoãn;Từ chối', 'Các giai đoạn bán hàng theo thứ tự, cách nhau bằng dấu ;'],
+  ['GiaiDoanThanhCong', 'Ký hợp đồng;Đang lắp đặt;Đã bàn giao', 'Các giai đoạn được tính là ĐÃ CHỐT'],
+  ['GiaiDoanKetThuc', 'Đã bàn giao;Từ chối', 'Các giai đoạn không cần nhắc lịch chăm sóc nữa'],
+  ['GiaiDoanTuChoi', 'Từ chối', 'Giai đoạn bắt buộc chọn lý do từ chối'],
+  ['NguonKhach', 'Người quen giới thiệu;Facebook;Zalo;TikTok;Đi thị trường;Website;Khách cũ;Khác', 'Nguồn khách'],
+  ['LoaiMai', 'Mái tôn;Mái bê tông;Mái ngói;Mái fibro xi măng;Khung riêng / mặt đất;Khác', 'Loại mái'],
+  ['LoaiDien', 'Sinh hoạt 1 pha;Sinh hoạt 3 pha;Kinh doanh;Sản xuất', 'Loại hình sử dụng điện'],
+  ['HinhThuc', 'Gọi điện;Nhắn Zalo;Gặp trực tiếp;Khảo sát mái;Gửi báo giá;Khác', 'Hình thức chăm sóc'],
+  ['LyDoTuChoi', 'Giá cao;Chưa đủ tài chính;Mái không phù hợp;Đã lắp bên khác;Chưa có nhu cầu;Không liên lạc được;Khác', 'Lý do khách từ chối'],
+  ['SoNgayDangNhap', '30', 'Số ngày giữ đăng nhập trên mỗi thiết bị']
+];
+
+const OTP_TTL_SEC = 600;        // mã OTP có hiệu lực 10 phút
+const OTP_RESEND_SEC = 60;      // phải đợi 60 giây mới gửi lại
+const OTP_MAX_TRIES = 5;        // nhập sai tối đa 5 lần
+
+// ============================================================
+//  WEB APP
+// ============================================================
+/**
+ * Mở link Apps Script trực tiếp:
+ *  - Thêm ?ping=1 vào cuối link để kiểm tra API (dùng khi cấu hình Vercel).
+ *  - Nếu project có file Index.html thì hiện giao diện cũ (dự phòng),
+ *    nếu không thì báo API đang chạy.
+ */
+function doGet(e) {
+  if (e && e.parameter && e.parameter.ping) {
+    return jsonOut_({ ok: true, app: 'dmt-khach-hang', company: getConfig_().TenCongTy });
+  }
+  try {
+    return HtmlService.createHtmlOutputFromFile('Index')
+      .setTitle(getConfig_().TenCongTy + ' – Quản lý khách hàng')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1');
+  } catch (err) {
+    return ContentService.createTextOutput('API quản lý khách hàng đang chạy. Hãy mở app qua link Vercel.');
+  }
+}
+
+/**
+ * API cho giao diện chạy trên Vercel (hoặc nơi khác).
+ * Giao diện gửi POST với Content-Type: text/plain và nội dung JSON:
+ *   { "fn": "requestOtp" | "verifyOtp" | "publicInfo" | "api", "args": [...] }
+ * Trả về { ok: true, data } hoặc { ok: false, error }.
+ */
+function doPost(e) {
+  let out;
+  try {
+    const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    const args = Array.isArray(req.args) ? req.args : [];
+    const PUBLIC_FN = { publicInfo: publicInfo, requestOtp: requestOtp, verifyOtp: verifyOtp, api: api };
+    if (!Object.prototype.hasOwnProperty.call(PUBLIC_FN, req.fn)) throw new Error('Thao tác không hợp lệ.');
+    out = { ok: true, data: PUBLIC_FN[req.fn].apply(null, args) };
+  } catch (err) {
+    out = { ok: false, error: String((err && err.message) || err) };
+  }
+  return jsonOut_(out);
+}
+
+function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Thông tin công khai cho màn hình đăng nhập (không chứa dữ liệu khách). */
+function publicInfo() {
+  return { company: getConfig_().TenCongTy };
+}
+
+// ============================================================
+//  CÀI ĐẶT BAN ĐẦU — chạy 1 lần trong trình soạn thảo Apps Script
+// ============================================================
+function setup() {
+  const ss = SpreadsheetApp.getActive();
+  ss.setSpreadsheetTimeZone('Asia/Ho_Chi_Minh');
+
+  Object.keys(HEADERS).forEach(function (name) {
+    let sh = ss.getSheetByName(name);
+    if (!sh) sh = ss.insertSheet(name);
+    if (sh.getLastRow() === 0) {
+      sh.getRange(1, 1, 1, HEADERS[name].length).setValues([HEADERS[name]])
+        .setFontWeight('bold').setBackground('#fde68a');
+      sh.setFrozenRows(1);
+    } else {
+      const cur = headerRow_(sh);
+      const missing = HEADERS[name].filter(function (h) { return cur.indexOf(h) < 0; });
+      if (missing.length) {
+        sh.getRange(1, cur.length + 1, 1, missing.length).setValues([missing])
+          .setFontWeight('bold').setBackground('#fde68a');
+      }
+    }
+  });
+
+  // Cấu hình mặc định (chỉ thêm khóa còn thiếu, không ghi đè)
+  const cfgSh = ss.getSheetByName(SHEET.CONFIG);
+  const existing = readTable_(SHEET.CONFIG).map(function (r) { return r.Khoa; });
+  DEFAULT_CONFIG.forEach(function (row) {
+    if (existing.indexOf(row[0]) < 0) cfgSh.appendRow(row);
+  });
+
+  // Quản trị viên đầu tiên = chủ sở hữu script (chỉ khi chưa có ai)
+  const usersSh = ss.getSheetByName(SHEET.USERS);
+  if (readTable_(SHEET.USERS).length === 0) {
+    const me = normEmail_(Session.getEffectiveUser().getEmail());
+    usersSh.appendRow([me, 'Quản trị viên', ROLE_ADMIN, STATUS_ACTIVE, nowStr_(), '']);
+  }
+
+  // Danh sách chọn cho cột Vai trò & Trạng thái
+  const roleRule = SpreadsheetApp.newDataValidation().requireValueInList([ROLE_ADMIN, ROLE_SALE], true).build();
+  const statusRule = SpreadsheetApp.newDataValidation().requireValueInList([STATUS_ACTIVE, STATUS_LOCKED], true).build();
+  usersSh.getRange(2, 3, 500, 1).setDataValidation(roleRule);
+  usersSh.getRange(2, 4, 500, 1).setDataValidation(statusRule);
+
+  // Xóa trang tính trống mặc định
+  ss.getSheets().forEach(function (sh) {
+    if ((sh.getName() === 'Sheet1' || sh.getName() === 'Trang tính1') && sh.getLastRow() === 0 && ss.getSheets().length > 1) {
+      ss.deleteSheet(sh);
+    }
+  });
+  return 'Cài đặt xong. Quản trị viên: ' + readTable_(SHEET.USERS).map(function (u) { return u.Email; }).join(', ');
+}
+
+// ============================================================
+//  ĐĂNG NHẬP BẰNG MÃ OTP GỬI QUA GMAIL
+// ============================================================
+function requestOtp(email) {
+  email = normEmail_(email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email không hợp lệ.');
+  const u = findUser_(email);
+  if (!u || u.TrangThai !== STATUS_ACTIVE) {
+    throw new Error('Email này chưa được quản trị viên cấp quyền truy cập.');
+  }
+  const cache = CacheService.getScriptCache();
+  if (cache.get('OTPW_' + email)) throw new Error('Vui lòng đợi 60 giây trước khi gửi lại mã.');
+  if (MailApp.getRemainingDailyQuota() < 1) {
+    throw new Error('Hôm nay đã hết lượt gửi email của hệ thống. Vui lòng thử lại vào ngày mai.');
+  }
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  cache.put('OTP_' + email, JSON.stringify({ h: sha256_(email + ':' + code), t: 0 }), OTP_TTL_SEC);
+  cache.put('OTPW_' + email, '1', OTP_RESEND_SEC);
+
+  const company = getConfig_().TenCongTy;
+  MailApp.sendEmail({
+    to: email,
+    subject: 'Mã đăng nhập ' + company + ': ' + code,
+    name: company,
+    htmlBody:
+      '<div style="font-family:Arial,sans-serif;font-size:15px">' +
+      '<p>Xin chào ' + escHtml_(u.HoTen || email) + ',</p>' +
+      '<p>Mã đăng nhập ứng dụng quản lý khách hàng của bạn là:</p>' +
+      '<p style="font-size:30px;font-weight:bold;letter-spacing:6px;color:#b45309">' + code + '</p>' +
+      '<p>Mã có hiệu lực trong 10 phút. Không chia sẻ mã này cho bất kỳ ai.</p>' +
+      '<p style="color:#888">Nếu bạn không yêu cầu đăng nhập, hãy bỏ qua email này.</p></div>'
+  });
+  return { ok: true };
+}
+
+function verifyOtp(email, code) {
+  email = normEmail_(email);
+  code = String(code || '').replace(/\D/g, '');
+  const cache = CacheService.getScriptCache();
+  const key = 'OTP_' + email;
+  const raw = cache.get(key);
+  if (!raw) throw new Error('Mã đã hết hạn hoặc chưa được gửi. Vui lòng gửi lại mã.');
+  const o = JSON.parse(raw);
+  if (o.t >= OTP_MAX_TRIES) {
+    cache.remove(key);
+    throw new Error('Nhập sai quá nhiều lần. Vui lòng gửi lại mã mới.');
+  }
+  if (sha256_(email + ':' + code) !== o.h) {
+    o.t++;
+    cache.put(key, JSON.stringify(o), OTP_TTL_SEC);
+    throw new Error('Mã không đúng. Còn ' + (OTP_MAX_TRIES - o.t) + ' lần thử.');
+  }
+  cache.remove(key);
+
+  const u = findUser_(email);
+  if (!u || u.TrangThai !== STATUS_ACTIVE) throw new Error('Tài khoản không còn quyền truy cập.');
+
+  const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  const days = Number(getConfig_().SoNgayDangNhap) || 30;
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('S_' + sha256_(token), JSON.stringify({ e: email, x: Date.now() + days * 86400000 }));
+  cleanupSessions_();
+
+  // Ghi thời điểm đăng nhập cuối
+  const sh = sheet_(SHEET.USERS);
+  const headers = headerRow_(sh);
+  const col = headers.indexOf('DangNhapCuoi') + 1;
+  if (col > 0 && u._row) sh.getRange(u._row, col).setValue(nowStr_());
+
+  return { token: token, user: userInfo_(u) };
+}
+
+function cleanupSessions_() {
+  const props = PropertiesService.getScriptProperties();
+  const all = props.getProperties();
+  const now = Date.now();
+  Object.keys(all).forEach(function (k) {
+    if (k.indexOf('S_') !== 0) return;
+    try {
+      if (JSON.parse(all[k]).x < now) props.deleteProperty(k);
+    } catch (e) { props.deleteProperty(k); }
+  });
+}
+
+/** Kiểm tra phiên đăng nhập. Mỗi lần gọi đều đọc lại danh sách người dùng,
+ *  nên khi admin Khóa một email thì người đó bị đẩy ra ngay. */
+function auth_(token) {
+  if (!token || typeof token !== 'string') throw new Error('AUTH_REQUIRED');
+  const props = PropertiesService.getScriptProperties();
+  const key = 'S_' + sha256_(token);
+  const raw = props.getProperty(key);
+  if (!raw) throw new Error('AUTH_REQUIRED');
+  const s = JSON.parse(raw);
+  if (Date.now() > s.x) { props.deleteProperty(key); throw new Error('AUTH_REQUIRED'); }
+  const u = findUser_(s.e);
+  if (!u || u.TrangThai !== STATUS_ACTIVE) { props.deleteProperty(key); throw new Error('AUTH_REQUIRED'); }
+  return userInfo_(u);
+}
+
+function userInfo_(u) {
+  return {
+    email: normEmail_(u.Email),
+    name: u.HoTen || u.Email,
+    role: u.VaiTro === ROLE_ADMIN ? 'admin' : 'sale'
+  };
+}
+
+// ============================================================
+//  API CHÍNH — mọi lệnh từ giao diện đều đi qua đây và phải có token
+// ============================================================
+function api(token, action, data) {
+  const user = auth_(token);
+  data = data || {};
+  switch (action) {
+    case 'bootstrap': return bootstrap_(user);
+    case 'getCustomer': return getCustomer_(user, data.MaKH);
+    case 'saveCustomer': return saveCustomer_(user, data);
+    case 'deleteCustomer': return deleteCustomer_(user, data.MaKH);
+    case 'addLog': return addLog_(user, data);
+    case 'listUsers': requireAdmin_(user); return listUsers_();
+    case 'saveUser': requireAdmin_(user); return saveUser_(user, data);
+    case 'logout':
+      PropertiesService.getScriptProperties().deleteProperty('S_' + sha256_(token));
+      return { ok: true };
+    default: throw new Error('Thao tác không hợp lệ: ' + action);
+  }
+}
+
+function requireAdmin_(user) {
+  if (user.role !== 'admin') throw new Error('Chỉ quản trị viên mới được thực hiện thao tác này.');
+}
+
+function bootstrap_(user) {
+  return {
+    user: user,
+    cfg: getConfig_(),
+    users: activeUsers_(),
+    customers: visibleCustomers_(user)
+  };
+}
+
+function activeUsers_() {
+  return readTable_(SHEET.USERS)
+    .filter(function (u) { return u.TrangThai === STATUS_ACTIVE; })
+    .map(function (u) { return { email: normEmail_(u.Email), name: u.HoTen || u.Email, role: u.VaiTro }; });
+}
+
+function visibleCustomers_(user) {
+  return readTable_(SHEET.CUSTOMERS)
+    .filter(function (c) {
+      return !isTrue_(c.DaXoa) && (user.role === 'admin' || normEmail_(c.NhanVienPhuTrach) === user.email);
+    })
+    .map(pub_);
+}
+
+function checkOwn_(user, rec) {
+  if (user.role !== 'admin' && normEmail_(rec.NhanVienPhuTrach) !== user.email) {
+    throw new Error('Bạn không có quyền với khách hàng này.');
+  }
+}
+
+function findCustomer_(ma) {
+  const rec = readTable_(SHEET.CUSTOMERS).filter(function (c) {
+    return c.MaKH === ma && !isTrue_(c.DaXoa);
+  })[0];
+  if (!rec) throw new Error('Không tìm thấy khách hàng ' + ma + '.');
+  return rec;
+}
+
+function getCustomer_(user, ma) {
+  const rec = findCustomer_(ma);
+  checkOwn_(user, rec);
+  return { customer: pub_(rec), logs: logsFor_(ma) };
+}
+
+function logsFor_(ma) {
+  return readTable_(SHEET.LOGS)
+    .filter(function (l) { return l.MaKH === ma; })
+    .map(pub_)
+    .sort(function (a, b) { return String(b.Ngay).localeCompare(String(a.Ngay)) || String(b.MaCS).localeCompare(String(a.MaCS)); });
+}
+
+// ---------- LƯU KHÁCH HÀNG ----------
+function saveCustomer_(user, d) {
+  const cfg = getConfig_();
+  const lock = getLock_();
+  try {
+    const sh = sheet_(SHEET.CUSTOMERS);
+    const headers = headerRow_(sh);
+    const all = readTable_(SHEET.CUSTOMERS);
+    const now = nowStr_();
+    const isNew = !d.MaKH;
+    let rec = {};
+    if (!isNew) {
+      rec = all.filter(function (c) { return c.MaKH === d.MaKH && !isTrue_(c.DaXoa); })[0];
+      if (!rec) throw new Error('Không tìm thấy khách hàng ' + d.MaKH + '.');
+      checkOwn_(user, rec);
+    }
+
+    const clean = {};
+    CUSTOMER_EDITABLE.forEach(function (f) {
+      if (Object.prototype.hasOwnProperty.call(d, f)) clean[f] = cleanVal_(f, d[f]);
+    });
+
+    // Kiểm tra dữ liệu
+    const merged = Object.assign({}, rec, clean);
+    if ([TYPE_HOME, TYPE_BIZ].indexOf(merged.LoaiKH) < 0) merged.LoaiKH = TYPE_HOME;
+    if (!merged.HoTen) throw new Error('Vui lòng nhập họ tên khách / người liên hệ.');
+    if (merged.LoaiKH === TYPE_BIZ && !merged.TenDoanhNghiep) throw new Error('Vui lòng nhập tên doanh nghiệp.');
+    merged.SoDienThoai = normPhone_(merged.SoDienThoai);
+    if (!/^0\d{8,10}$/.test(merged.SoDienThoai)) throw new Error('Số điện thoại không hợp lệ (9–11 số, bắt đầu bằng 0).');
+    if (merged.Zalo) merged.Zalo = normPhone_(merged.Zalo);
+    if (!merged.GiaiDoan) merged.GiaiDoan = cfg.GiaiDoan[0];
+    if (cfg.GiaiDoan.indexOf(merged.GiaiDoan) < 0) throw new Error('Giai đoạn không hợp lệ.');
+    if (merged.GiaiDoan === cfg.GiaiDoanTuChoi[0]) {
+      if (!merged.LyDoTuChoi) throw new Error('Vui lòng chọn lý do từ chối.');
+    } else {
+      merged.LyDoTuChoi = '';
+    }
+
+    // Chống trùng số điện thoại giữa các nhân viên
+    const dup = all.filter(function (c) {
+      return !isTrue_(c.DaXoa) && c.MaKH !== d.MaKH && normPhone_(c.SoDienThoai) === merged.SoDienThoai;
+    })[0];
+    if (dup) {
+      const owner = (findUser_(dup.NhanVienPhuTrach) || {}).HoTen || dup.NhanVienPhuTrach;
+      throw new Error('Số ' + merged.SoDienThoai + ' đã có ở khách "' + (dup.TenDoanhNghiep || dup.HoTen) +
+        '" (' + dup.MaKH + ', phụ trách: ' + owner + ').');
+    }
+
+    // Người phụ trách: admin được giao cho người khác, nhân viên thì luôn là chính mình
+    if (user.role === 'admin') {
+      const assignee = normEmail_(d.NhanVienPhuTrach) || normEmail_(rec.NhanVienPhuTrach) || user.email;
+      const ok = activeUsers_().some(function (u) { return u.email === assignee; });
+      if (!ok && assignee !== normEmail_(rec.NhanVienPhuTrach)) throw new Error('Người phụ trách không hợp lệ hoặc đã bị khóa.');
+      merged.NhanVienPhuTrach = assignee;
+    } else {
+      merged.NhanVienPhuTrach = isNew ? user.email : rec.NhanVienPhuTrach;
+    }
+
+    if (isNew) {
+      merged.MaKH = nextId_('KH', 5);
+      merged.NgayTao = now;
+      merged.NguoiTao = user.email;
+      merged.DaXoa = false;
+    }
+    merged.NgayCapNhat = now;
+
+    const row = headers.map(function (h) { return toCell_(h, merged[h]); });
+    if (isNew) {
+      sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length).setValues([row]);
+      appendLog_({ MaKH: merged.MaKH, HinhThuc: 'Hệ thống', NoiDung: 'Tạo khách hàng mới', GiaiDoanSau: merged.GiaiDoan, NguoiGhi: user.email });
+    } else {
+      sh.getRange(rec._row, 1, 1, headers.length).setValues([row]);
+      if (rec.GiaiDoan !== merged.GiaiDoan) {
+        appendLog_({ MaKH: merged.MaKH, HinhThuc: 'Hệ thống', NoiDung: 'Đổi giai đoạn: ' + rec.GiaiDoan + ' → ' + merged.GiaiDoan, GiaiDoanSau: merged.GiaiDoan, NguoiGhi: user.email });
+      }
+      if (normEmail_(rec.NhanVienPhuTrach) !== merged.NhanVienPhuTrach) {
+        appendLog_({ MaKH: merged.MaKH, HinhThuc: 'Hệ thống', NoiDung: 'Chuyển phụ trách: ' + rec.NhanVienPhuTrach + ' → ' + merged.NhanVienPhuTrach, NguoiGhi: user.email });
+      }
+    }
+    return { customer: pub_(merged), logs: logsFor_(merged.MaKH) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteCustomer_(user, ma) {
+  requireAdmin_(user);
+  const lock = getLock_();
+  try {
+    const rec = findCustomer_(ma);
+    updateCells_(SHEET.CUSTOMERS, rec._row, { DaXoa: true, NgayCapNhat: nowStr_() });
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ---------- GHI NHẬT KÝ CHĂM SÓC ----------
+function addLog_(user, d) {
+  const cfg = getConfig_();
+  const lock = getLock_();
+  try {
+    const rec = findCustomer_(d.MaKH);
+    checkOwn_(user, rec);
+    const noiDung = String(d.NoiDung || '').trim().slice(0, 3000);
+    if (!noiDung) throw new Error('Vui lòng nhập nội dung chăm sóc.');
+    const newStage = String(d.GiaiDoanSau || '').trim() || rec.GiaiDoan;
+    if (cfg.GiaiDoan.indexOf(newStage) < 0) throw new Error('Giai đoạn không hợp lệ.');
+    const nextDate = cleanVal_('NgayLienHeTiep', d.NgayHenTiep);
+    let lyDo = '';
+    if (newStage === cfg.GiaiDoanTuChoi[0]) {
+      lyDo = String(d.LyDoTuChoi || '').trim();
+      if (!lyDo) throw new Error('Vui lòng chọn lý do từ chối.');
+    }
+
+    appendLog_({
+      MaKH: rec.MaKH,
+      HinhThuc: String(d.HinhThuc || '').trim().slice(0, 100),
+      NoiDung: noiDung,
+      KetQua: String(d.KetQua || '').trim().slice(0, 1000),
+      GiaiDoanSau: newStage !== rec.GiaiDoan ? newStage : '',
+      NgayHenTiep: nextDate,
+      NguoiGhi: user.email
+    });
+
+    const upd = { GiaiDoan: newStage, LyDoTuChoi: lyDo, NgayLienHeTiep: nextDate, NgayCapNhat: nowStr_() };
+    updateCells_(SHEET.CUSTOMERS, rec._row, upd);
+    const customer = pub_(Object.assign({}, rec, upd));
+    return { customer: customer, logs: logsFor_(rec.MaKH) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function appendLog_(o) {
+  const sh = sheet_(SHEET.LOGS);
+  const headers = headerRow_(sh);
+  o.MaCS = nextId_('CS', 6);
+  o.Ngay = o.Ngay || nowStr_();
+  const row = headers.map(function (h) { return toCell_(h, o[h]); });
+  sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length).setValues([row]);
+}
+
+// ---------- QUẢN LÝ NGƯỜI DÙNG (danh sách email được phép) ----------
+function listUsers_() {
+  return readTable_(SHEET.USERS).map(pub_).map(function (u) {
+    u.Email = normEmail_(u.Email);
+    return u;
+  });
+}
+
+function saveUser_(admin, d) {
+  const lock = getLock_();
+  try {
+    const email = normEmail_(d.Email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email không hợp lệ.');
+    const role = d.VaiTro === ROLE_ADMIN ? ROLE_ADMIN : ROLE_SALE;
+    const status = d.TrangThai === STATUS_LOCKED ? STATUS_LOCKED : STATUS_ACTIVE;
+    const name = String(d.HoTen || '').trim().slice(0, 100) || email;
+
+    const users = readTable_(SHEET.USERS);
+    const existing = users.filter(function (u) { return normEmail_(u.Email) === email; })[0];
+
+    if (email === admin.email && (role !== ROLE_ADMIN || status !== STATUS_ACTIVE)) {
+      throw new Error('Bạn không thể tự hạ quyền hoặc tự khóa tài khoản của mình.');
+    }
+    const otherAdmins = users.filter(function (u) {
+      return normEmail_(u.Email) !== email && u.VaiTro === ROLE_ADMIN && u.TrangThai === STATUS_ACTIVE;
+    });
+    if (existing && existing.VaiTro === ROLE_ADMIN && (role !== ROLE_ADMIN || status !== STATUS_ACTIVE) && otherAdmins.length === 0) {
+      throw new Error('Phải còn ít nhất một quản trị viên đang hoạt động.');
+    }
+
+    if (existing) {
+      updateCells_(SHEET.USERS, existing._row, { HoTen: name, VaiTro: role, TrangThai: status });
+    } else {
+      const sh = sheet_(SHEET.USERS);
+      const headers = headerRow_(sh);
+      const o = { Email: email, HoTen: name, VaiTro: role, TrangThai: status, NgayTao: nowStr_(), DangNhapCuoi: '' };
+      sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length).setValues([headers.map(function (h) { return toCell_(h, o[h]); })]);
+    }
+    return { users: listUsers_(), active: activeUsers_() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ============================================================
+//  TIỆN ÍCH
+// ============================================================
+let _tz = null;
+function tz_() {
+  if (!_tz) _tz = SpreadsheetApp.getActive().getSpreadsheetTimeZone() || 'Asia/Ho_Chi_Minh';
+  return _tz;
+}
+function nowStr_() { return Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd HH:mm'); }
+
+function sheet_(name) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(name);
+  if (!sh) throw new Error('Thiếu sheet "' + name + '". Hãy chạy hàm setup() trước.');
+  return sh;
+}
+
+function headerRow_(sh) {
+  const lastCol = sh.getLastColumn();
+  if (lastCol === 0) return [];
+  return sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); });
+}
+
+function readTable_(name) {
+  const sh = sheet_(name);
+  const lastRow = sh.getLastRow();
+  const headers = headerRow_(sh);
+  if (lastRow < 2 || !headers.length) return [];
+  const values = sh.getRange(2, 1, lastRow - 1, headers.length).getValues();
+  const out = [];
+  values.forEach(function (r, i) {
+    if (r.every(function (v) { return v === '' || v === null; })) return;
+    const o = { _row: i + 2 };
+    headers.forEach(function (h, j) { if (h) o[h] = normalize_(h, r[j]); });
+    out.push(o);
+  });
+  return out;
+}
+
+function normalize_(h, v) {
+  if (v instanceof Date) {
+    return Utilities.formatDate(v, tz_(), DATE_ONLY_COLS.indexOf(h) >= 0 ? 'yyyy-MM-dd' : 'yyyy-MM-dd HH:mm');
+  }
+  if (v === null || v === undefined) return '';
+  if (TEXT_COLS.indexOf(h) >= 0) return String(v);
+  return v;
+}
+
+function toCell_(h, v) {
+  if (v === undefined || v === null) return '';
+  if (typeof v === 'string') {
+    if (v === '') return '';
+    // Giữ số 0 đầu của SĐT và chặn chèn công thức (=, +, -, @)
+    if (TEXT_COLS.indexOf(h) >= 0 || /^[=+\-@]/.test(v)) return "'" + v;
+  }
+  return v;
+}
+
+function updateCells_(sheetName, row, obj) {
+  const sh = sheet_(sheetName);
+  const headers = headerRow_(sh);
+  Object.keys(obj).forEach(function (k) {
+    const col = headers.indexOf(k) + 1;
+    if (col > 0) sh.getRange(row, col).setValue(toCell_(k, obj[k]));
+  });
+}
+
+function cleanVal_(f, v) {
+  if (v === undefined || v === null) return '';
+  if (NUM_COLS.indexOf(f) >= 0) {
+    if (typeof v === 'number') return isFinite(v) ? v : '';
+    const s = String(v).trim().replace(/\s/g, '').replace(',', '.');
+    if (s === '') return '';
+    const n = Number(s);
+    return isFinite(n) ? n : '';
+  }
+  if (DATE_ONLY_COLS.indexOf(f) >= 0) {
+    const s = String(v).trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+  }
+  if (f === 'Email') return normEmail_(v);
+  return String(v).trim().slice(0, 2000);
+}
+
+function normEmail_(e) { return String(e || '').trim().toLowerCase(); }
+
+function normPhone_(p) {
+  let d = String(p || '').replace(/\D/g, '');
+  if (d.indexOf('84') === 0 && d.length >= 11) d = '0' + d.slice(2);
+  return d;
+}
+
+function isTrue_(v) { return v === true || String(v).toUpperCase() === 'TRUE'; }
+
+function pub_(o) {
+  const c = {};
+  Object.keys(o).forEach(function (k) { if (k !== '_row') c[k] = o[k]; });
+  return c;
+}
+
+function findUser_(email) {
+  email = normEmail_(email);
+  if (!email) return null;
+  return readTable_(SHEET.USERS).filter(function (u) { return normEmail_(u.Email) === email; })[0] || null;
+}
+
+function getConfig_() {
+  const map = {};
+  DEFAULT_CONFIG.forEach(function (r) { map[r[0]] = r[1]; });
+  try {
+    readTable_(SHEET.CONFIG).forEach(function (r) {
+      if (r.Khoa && String(r.GiaTri).trim() !== '') map[String(r.Khoa).trim()] = String(r.GiaTri);
+    });
+  } catch (e) { /* chưa setup: dùng mặc định */ }
+  const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi'];
+  const cfg = {};
+  Object.keys(map).forEach(function (k) {
+    cfg[k] = lists.indexOf(k) >= 0
+      ? String(map[k]).split(';').map(function (s) { return s.trim(); }).filter(String)
+      : map[k];
+  });
+  cfg.LoaiKH = [TYPE_HOME, TYPE_BIZ];
+  return cfg;
+}
+
+function nextId_(prefix, width) {
+  const props = PropertiesService.getScriptProperties();
+  const key = 'SEQ_' + prefix;
+  let n = Number(props.getProperty(key)) || 0;
+  if (n === 0) {
+    // Lần đầu: lấy số lớn nhất đang có trong sheet
+    const name = prefix === 'KH' ? SHEET.CUSTOMERS : SHEET.LOGS;
+    const col = prefix === 'KH' ? 'MaKH' : 'MaCS';
+    readTable_(name).forEach(function (r) {
+      const m = String(r[col] || '').match(/(\d+)$/);
+      if (m) n = Math.max(n, Number(m[1]));
+    });
+  }
+  n++;
+  props.setProperty(key, String(n));
+  return prefix + String(n).padStart(width, '0');
+}
+
+function getLock_() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error('Hệ thống đang bận, vui lòng thử lại sau vài giây.');
+  return lock;
+}
+
+function sha256_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)
+    .map(function (b) { return ((b + 256) % 256).toString(16).padStart(2, '0'); }).join('');
+}
+
+function escHtml_(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
