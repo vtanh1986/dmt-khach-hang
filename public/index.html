@@ -905,12 +905,12 @@ function renderForm() {
     '<button type="button" data-act="ftype" data-type="' + BIZ + '" class="' + (biz ? 'on' : '') + '">🏭 Doanh nghiệp / Nhà xưởng</button></div>' +
 
     '<div class="form-cols"><div class="fieldset"><div class="legend">Thông tin liên hệ</div>' +
-    '<div class="grid2">' + inp('SoDienThoai', c && c.MaKH ? 'Số điện thoại' : 'Số điện thoại (nhập trước để kiểm tra trùng)', { req: 1, type: 'tel', ph: '09xx xxx xxx' }) + inp('Zalo', 'Zalo (nếu khác SĐT)', { type: 'tel' }) + '</div>' +
+    '<div class="grid2">' + inp('SoDienThoai', c && c.MaKH ? 'Số điện thoại (10 số)' : 'Số điện thoại – 10 số (nhập trước để kiểm tra trùng)', { req: 1, type: 'tel', mode: 'numeric', ph: '09xxxxxxxx' }) + inp('Zalo', 'Zalo (nếu khác SĐT)', { type: 'tel', mode: 'numeric', ph: '10 số' }) + '</div>' +
     '<div id="dupBox" class="dup-box"></div>' +
     (biz ? inp('TenDoanhNghiep', 'Tên doanh nghiệp', { req: 1, ph: 'Công ty TNHH ...' }) +
       '<div class="grid2">' + inp('MaSoThue', 'Mã số thuế', { mode: 'numeric' }) + inp('ChucVu', 'Chức vụ người liên hệ', { ph: 'Giám đốc, kế toán...' }) + '</div>' : '') +
     inp('HoTen', biz ? 'Người liên hệ' : 'Họ tên chủ nhà', { req: 1 }) +
-    inp('Email', 'Email', { type: 'email' }) +
+    (biz ? inp('Email', 'Email', { type: 'email' }) : '') +
     inp('DiaChi', 'Địa chỉ lắp đặt', { ph: 'Số nhà, đường, xã/phường...' }) +
     inp('TinhThanh', 'Tỉnh / thành phố') +
     '<label for="f_ToaDo">Vị trí (tọa độ)</label><div class="inline"><input id="f_ToaDo" placeholder="vd: 18.6796, 105.6813 hoặc dán link Google Maps" value="' + esc(loc) + '">' +
@@ -939,7 +939,18 @@ function renderForm() {
   $('f_GiaiDoan').addEventListener('change', function () { $('wrapLyDo').classList.toggle('hidden', this.value !== rejectStage()); });
   // Kiểm tra trùng khi đang nhập
   S.dup = { exact: [], similar: [], checkedPhone: '', seq: (S.dup && S.dup.seq) || 0 };
-  ['f_SoDienThoai', 'f_Zalo'].forEach(function (id) { $(id).addEventListener('input', function () { scheduleDupCheck(450); }); });
+  ['f_SoDienThoai', 'f_Zalo'].forEach(function (id) {
+    var el = $(id);
+    el.setAttribute('pattern', '[0-9]*');
+    // Chỉ nhận chữ số, tối đa 10 số (dán "+84 9xx..." thì tự đổi thành "09xx...")
+    el.addEventListener('input', function () {
+      var raw = el.value, dg = raw.replace(/\D/g, '');
+      if (/^\s*\+?\s*84/.test(raw) && dg.length >= 11) dg = '0' + dg.slice(2);
+      dg = dg.slice(0, 10);
+      if (el.value !== dg) el.value = dg;
+      scheduleDupCheck(450);
+    });
+  });
   ['f_HoTen', 'f_TenDoanhNghiep', 'f_DiaChi', 'f_TinhThanh', 'f_ToaDo'].forEach(function (id) {
     var el = $(id); if (el) el.addEventListener('change', function () { scheduleDupCheck(0); });
   });
@@ -987,7 +998,7 @@ function collectForm() {
     if (!loc) return { d: d, err: 'Tọa độ không đúng định dạng (vd: 18.6796, 105.6813)' };
     d.ViDo = loc[0]; d.KinhDo = loc[1];
   } else { d.ViDo = ''; d.KinhDo = ''; }
-  if (S.formType !== BIZ) { d.TenDoanhNghiep = ''; d.MaSoThue = ''; d.ChucVu = ''; d.GioHoatDong = ''; }
+  if (S.formType !== BIZ) { d.TenDoanhNghiep = ''; d.MaSoThue = ''; d.ChucVu = ''; d.GioHoatDong = ''; d.Email = ''; }
   if (S.editing && S.editing.MaKH) d.MaKH = S.editing.MaKH;
   return { d: d, err: '' };
 }
@@ -1000,7 +1011,8 @@ function saveForm() {
   if (!d.HoTen) { toast('Vui lòng nhập họ tên', 'err'); return; }
   if (!digits(d.SoDienThoai)) { toast('Vui lòng nhập số điện thoại', 'err'); return; }
   var ph = normPhone(d.SoDienThoai);
-  if (!/^0\d{8,10}$/.test(ph)) { toast('Số điện thoại không hợp lệ (9–11 số, bắt đầu bằng 0)', 'err'); return; }
+  if (!/^\d+$/.test(d.SoDienThoai) || !/^0\d{9}$/.test(ph)) { toast('Số điện thoại phải gồm đúng 10 chữ số, bắt đầu bằng 0', 'err'); return; }
+  if (d.Zalo && (!/^\d+$/.test(d.Zalo) || !/^0\d{9}$/.test(d.Zalo))) { toast('Số Zalo phải gồm đúng 10 chữ số, bắt đầu bằng 0', 'err'); return; }
   var dup = localPhoneDup(ph, d.MaKH);
   if (dup) { toast('Số ' + ph + ' đã có ở khách "' + custName(dup) + '" (' + dup.MaKH + ')', 'err'); return; }
   if (S.dup && S.dup.exact.length && S.dup.checkedPhone === ph) {
@@ -1098,7 +1110,8 @@ function runDupCheck() {
   }, function () { if (seq === S.dup.seq) { S.dup.checking = false; renderDupBox(); } });
 }
 function dupItemHtml(x) {
-  var mine = S.customers.some(function (c) { return c.MaKH === x.MaKH; });
+  // Chỉ quản trị viên mới được mở khách trùng từ hộp cảnh báo
+  var mine = S.user && S.user.role === 'admin' && S.customers.some(function (c) { return c.MaKH === x.MaKH; });
   return '<div class="dup-item"><div><b>' + esc(x.name) + '</b> <span class="muted small">' + esc(x.MaKH) + '</span>' +
     (x.GiaiDoan ? ' <span class="badge ' + stageClass(x.GiaiDoan) + '">' + esc(x.GiaiDoan) + '</span>' : '') +
     '<div class="small">' + esc(x.reason) + '</div>' +

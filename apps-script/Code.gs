@@ -451,8 +451,10 @@ function saveCustomer_(user, d) {
     if (!merged.HoTen) throw new Error('Vui lòng nhập họ tên khách / người liên hệ.');
     if (merged.LoaiKH === TYPE_BIZ && !merged.TenDoanhNghiep) throw new Error('Vui lòng nhập tên doanh nghiệp.');
     merged.SoDienThoai = normPhone_(merged.SoDienThoai);
-    if (!/^0\d{8,10}$/.test(merged.SoDienThoai)) throw new Error('Số điện thoại không hợp lệ (9–11 số, bắt đầu bằng 0).');
+    if (!/^0\d{9}$/.test(merged.SoDienThoai)) throw new Error('Số điện thoại phải gồm đúng 10 chữ số, bắt đầu bằng 0.');
     if (merged.Zalo) merged.Zalo = normPhone_(merged.Zalo);
+    if (merged.Zalo && !/^0\d{9}$/.test(merged.Zalo)) throw new Error('Số Zalo phải gồm đúng 10 chữ số, bắt đầu bằng 0.');
+    if (merged.LoaiKH !== TYPE_BIZ) merged.Email = ''; // hộ gia đình không dùng email
     if (!merged.GiaiDoan) merged.GiaiDoan = cfg.GiaiDoan[0];
     if (cfg.GiaiDoan.indexOf(merged.GiaiDoan) < 0) throw new Error('Giai đoạn không hợp lệ.');
     if (merged.GiaiDoan === cfg.GiaiDoanTuChoi[0]) {
