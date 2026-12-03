@@ -6,12 +6,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f59e0b">
 <meta name="robots" content="noindex, nofollow">
-<title>Quản lý khách hàng – Điện mặt trời</title>
+<title>Solar Sông Lam – Quản lý khách hàng</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Khách hàng ĐMT">
+<meta name="apple-mobile-web-app-title" content="KH Sông Lam">
 <script src="config.js"></script>
 <style>
   :root{
@@ -47,9 +47,10 @@
   .login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;
     background:linear-gradient(160deg,#fffbeb 0%,#fde68a 100%)}
   .login-card{width:100%;max-width:380px;background:#fff;border-radius:18px;padding:26px 22px;box-shadow:0 10px 30px rgba(180,83,9,.15)}
-  .logo{font-size:44px;text-align:center}
+  .login-logo{display:block;width:210px;max-width:70%;height:auto;margin:0 auto 6px}
+  .brand-ic{width:28px;height:28px;vertical-align:middle;margin-right:4px}
   .login-card h1{font-size:20px;text-align:center;margin:6px 0 4px}
-  .login-card .sub{text-align:center;color:var(--muted);margin-bottom:10px;font-size:14px}
+  .login-card .sub{text-align:center;color:var(--muted);margin-bottom:10px;font-size:15px;font-weight:600;letter-spacing:.3px}
   .otp{text-align:center;font-size:26px!important;letter-spacing:10px;font-weight:700}
   .msg{margin-top:12px;font-size:14px;min-height:20px}
   .gbtn{display:flex;justify-content:center;min-height:44px;margin:14px 0 6px}
@@ -149,8 +150,8 @@
 <!-- ========== ĐĂNG NHẬP ========== -->
 <div id="login" class="login hidden">
   <div class="login-card">
-    <div class="logo">☀️</div>
-    <h1 id="loginCompany">Điện mặt trời</h1>
+    <img src="logo.png" alt="Solar Sông Lam" class="login-logo">
+    <h1 id="loginCompany" class="hidden">Solar Sông Lam</h1>
     <div class="sub">Quản lý khách hàng</div>
     <div id="stepGoogle" class="hidden">
       <div id="gBtn" class="gbtn"></div>
@@ -179,7 +180,7 @@
 <!-- ========== ỨNG DỤNG ========== -->
 <div id="app" class="hidden">
   <header><div class="in">
-    <div class="brand">☀️ <span id="brandName"></span></div>
+    <div class="brand"><img src="favicon.png" alt="" class="brand-ic"><span id="brandName"></span></div>
     <div class="who"><b id="whoName"></b><br><span id="whoRole"></span></div>
     <button class="btn sm" data-act="logout">Đăng xuất</button>
   </div></header>
@@ -397,7 +398,7 @@ function logout() {
 function startApp() {
   return call('bootstrap').then(function (res) {
     S.user = res.user; S.cfg = res.cfg; S.users = res.users; S.customers = res.customers;
-    $('brandName').textContent = S.cfg.TenCongTy || 'Điện mặt trời';
+    $('brandName').textContent = S.cfg.TenCongTy || 'Solar Sông Lam';
     $('whoName').textContent = S.user.name;
     $('whoRole').textContent = S.user.role === 'admin' ? 'Quản trị' : 'Nhân viên';
     $('tabAdmin').classList.toggle('hidden', S.user.role !== 'admin');

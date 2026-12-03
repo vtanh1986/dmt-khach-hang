@@ -29,7 +29,7 @@ App gồm 2 phần:
 
 ## Bước 3 – Dùng app
 
-- Mở link Vercel (dạng `https://dmt-khach-hang.vercel.app`).
+- Mở link Vercel (dạng `https://solarsonglam-khach-hang.vercel.app`).
 - Đăng nhập bằng Gmail đã chạy `setup` (đó là quản trị viên đầu tiên). Mã 6 số sẽ được gửi về Gmail.
 - Vào tab **⚙️ Quản trị** để thêm Gmail của nhân viên.
 - Trên điện thoại: mở link bằng Chrome (Android) hoặc Safari (iPhone), rồi chọn **Thêm vào màn hình chính** để dùng như một app.

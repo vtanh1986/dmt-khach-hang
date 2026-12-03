@@ -50,7 +50,7 @@ const CUSTOMER_EDITABLE = [
 ];
 
 const DEFAULT_CONFIG = [
-  ['TenCongTy', 'Điện mặt trời', 'Tên hiển thị trên app và trong email mã đăng nhập'],
+  ['TenCongTy', 'Solar Sông Lam', 'Tên hiển thị trên app và trong email mã đăng nhập'],
   ['GiaiDoan', 'Mới tiếp cận;Đã tư vấn;Hẹn khảo sát;Đã khảo sát;Đã gửi báo giá;Đàm phán;Ký hợp đồng;Đang lắp đặt;Đã bàn giao;Tạm hoãn;Từ chối', 'Các giai đoạn bán hàng theo thứ tự, cách nhau bằng dấu ;'],
   ['GiaiDoanThanhCong', 'Ký hợp đồng;Đang lắp đặt;Đã bàn giao', 'Các giai đoạn được tính là ĐÃ CHỐT'],
   ['GiaiDoanKetThuc', 'Đã bàn giao;Từ chối', 'Các giai đoạn không cần nhắc lịch chăm sóc nữa'],
