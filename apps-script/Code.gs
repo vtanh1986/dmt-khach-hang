@@ -316,9 +316,47 @@ function userInfo_(u) {
 // ============================================================
 //  API CHÍNH — mọi lệnh từ giao diện đều đi qua đây và phải có token
 // ============================================================
+// Các thao tác làm thay đổi dữ liệu → tăng "phiên bản dữ liệu" để máy khác biết mà cập nhật ngay
+const WRITE_ACTIONS = ['saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser'];
+
 function api(token, action, data) {
   const user = auth_(token);
   data = data || {};
+  // Đồng bộ nhanh: máy khách gửi phiên bản đang có; không có gì mới thì trả về ngay (rất nhẹ)
+  if (action === 'sync') {
+    const v = dataVer_();
+    if (data.v && String(data.v) === v) return { same: true, v: v };
+    return bootstrap_(user);
+  }
+  const res = apiRun_(user, token, action, data);
+  if (WRITE_ACTIONS.indexOf(action) >= 0 && res && typeof res === 'object' && res.changed !== false) {
+    const b = bumpVer_();
+    res._v = b.v; res._vp = b.prev;
+  }
+  return res;
+}
+
+/** Phiên bản dữ liệu: đổi mỗi khi có người lưu (trên app hoặc sửa tay trong Sheet). */
+function dataVer_() {
+  return PropertiesService.getScriptProperties().getProperty('DATA_VER') || '0';
+}
+function bumpVer_() {
+  const lock = LockService.getScriptLock();
+  const had = lock.hasLock();
+  if (!had) lock.waitLock(10000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const prev = props.getProperty('DATA_VER') || '0';
+    let v = Date.now();
+    if (v <= Number(prev)) v = Number(prev) + 1;
+    props.setProperty('DATA_VER', String(v));
+    return { prev: prev, v: String(v) };
+  } finally {
+    if (!had) lock.releaseLock();
+  }
+}
+
+function apiRun_(user, token, action, data) {
   switch (action) {
     case 'bootstrap': return bootstrap_(user);
     case 'getCustomer': return getCustomer_(user, data.MaKH);
@@ -344,6 +382,7 @@ function requireAdmin_(user) {
 }
 
 function bootstrap_(user) {
+  const v = dataVer_(); // đọc trước khi lấy dữ liệu: có ai lưu trong lúc đọc thì lần sau sẽ tải lại
   const customers = visibleCustomers_(user);
   const ids = {};
   customers.forEach(function (c) { ids[c.MaKH] = 1; });
@@ -362,6 +401,7 @@ function bootstrap_(user) {
     users: activeUsers_(),
     customers: customers,
     logs: logs,
+    v: v,
     syncedAt: nowStr_()
   };
 }
@@ -710,6 +750,8 @@ function onEdit(e) {
     const n = e && e.range && e.range.getSheet().getName();
     if (n === SHEET.USERS) cacheDel_(CACHE_USERS);
     if (n === SHEET.CONFIG) cacheDel_(CACHE_CFG);
+    // Sửa tay trong Sheet cũng báo cho các máy đang mở app cập nhật
+    PropertiesService.getScriptProperties().setProperty('DATA_VER', String(Date.now()));
   } catch (err) { /* bỏ qua */ }
 }
 

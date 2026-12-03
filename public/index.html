@@ -433,11 +433,16 @@ function run(fn) {
 function call(action, data, opts) {
   var silent = !!(opts && opts.silent);
   loading(true, silent);
-  return run('api', S.token, action, data || {}).then(function (res) { loading(false, silent); return res; }, function (e) {
+  return run('api', S.token, action, data || {}).then(function (res) { loading(false, silent); if (APPLIED_LOCALLY[action]) noteVer(res); return res; }, function (e) {
     loading(false, silent);
     if (errMsg(e).indexOf('AUTH_REQUIRED') >= 0) { forceLogout('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.'); }
     throw e;
   });
+}
+// Mình vừa lưu: nếu trước đó không ai khác sửa gì thì coi như dữ liệu trên máy đã mới nhất
+var APPLIED_LOCALLY = { saveCustomer: 1, addLog: 1, acceptCustomer: 1 }; // các lệnh mà giao diện tự cập nhật kết quả
+function noteVer(res) {
+  if (res && res._v && S.ver && String(res._vp) === String(S.ver)) S.ver = String(res._v);
 }
 function safe(p) { return p.catch(function (e) { var m = errMsg(e); if (m.indexOf('AUTH_REQUIRED') < 0) toast(m, 'err'); }); }
 
@@ -447,7 +452,7 @@ function saveCache() {
   if (!S.user) return;
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify({ email: S.user.email, at: Date.now(),
-      data: { user: S.user, cfg: S.cfg, users: S.users, customers: S.customers, logs: S.logs } }));
+      data: { user: S.user, cfg: S.cfg, users: S.users, customers: S.customers.filter(function (c) { return !/^TMP/.test(c.MaKH); }), logs: S.logs, v: S.ver } }));
   } catch (e) { /* bộ nhớ đầy hoặc bị chặn: bỏ qua */ }
 }
 function loadCache() {
@@ -586,6 +591,7 @@ function logout() {
 function applyBoot(res) {
   S.user = res.user; S.cfg = res.cfg; S.users = res.users; S.customers = res.customers;
   S.logs = res.logs || S.logs || {};
+  S.ver = res.v ? String(res.v) : '';
   S.lastSync = Date.now();
   $('brandName').textContent = 'Quản lý khách hàng';
   $('whoName').textContent = S.user.name;
@@ -613,10 +619,18 @@ var syncing = false;
 function syncNow() {
   if (syncing || !S.token || S.pendingSaves > 0) return Promise.resolve();
   syncing = true;
-  return call('bootstrap', {}, { silent: true }).then(function (res) {
+  var useSync = !S.noSync;
+  // Lưới an toàn: 3 phút tải đầy đủ 1 lần (phòng khi Sheet bị thay đổi bằng cách khác)
+  var full = Date.now() - (S.lastFull || 0) > 180000;
+  return call(useSync ? 'sync' : 'bootstrap', useSync ? { v: full ? '' : (S.ver || '') } : {}, { silent: true }).then(function (res) {
     syncing = false;
+    if (S.pendingSaves > 0) return; // đang lưu dở: để lượt sau
+    if (res && res.same) { S.lastSync = Date.now(); return; }
+    // Giữ lại khách vừa tạo còn đang lưu
+    var tmp = S.customers.filter(function (c) { return /^TMP/.test(c.MaKH); });
     var before = myNewList().map(function (c) { return c.MaKH; });
-    applyBoot(res);
+    applyBoot(res); S.lastFull = Date.now();
+    if (tmp.length) S.customers = tmp.concat(S.customers);
     var fresh = myNewList().filter(function (c) { return before.indexOf(c.MaKH) < 0; });
     if (fresh.length) toast('🔔 Bạn có ' + fresh.length + ' khách mới được giao', 'ok');
     refreshViewAfterSync();
@@ -624,7 +638,11 @@ function syncNow() {
   }, function (e) {
     syncing = false;
     var m = errMsg(e);
-    if (m.indexOf('AUTH_REQUIRED') < 0) toast('Chưa cập nhật được dữ liệu mới: ' + m, 'err');
+    // Máy chủ chưa cập nhật Code.gs mới: dùng cách cũ
+    if (useSync && m.indexOf('Thao tác không hợp lệ') >= 0) { S.noSync = true; return syncNow(); }
+    if (m.indexOf('AUTH_REQUIRED') < 0 && Date.now() - (S.lastSyncErr || 0) > 120000) {
+      S.lastSyncErr = Date.now(); toast('Chưa cập nhật được dữ liệu mới: ' + m, 'err');
+    }
   });
 }
 function refreshViewAfterSync() {
@@ -641,14 +659,19 @@ function refreshViewAfterSync() {
   if (S.tab === 'map') { drawMarkers(false); return; }
   if (S.tab === 'today') { renderToday(); window.scrollTo(0, y); }
 }
+// Đang mở app: cứ ~10 giây hỏi máy chủ "có gì mới không" (rất nhẹ); có thay đổi mới tải dữ liệu
+var SYNC_EVERY = 10000;
 setInterval(function () {
-  // Đang mở app: 3 phút cập nhật 1 lần để chuông báo khách mới
-  if (document.visibilityState === 'visible' && S.token && S.user && Date.now() - (S.lastSync || 0) > 170000) syncNow();
-}, 30000);
-document.addEventListener('visibilitychange', function () {
-  // Quay lại app sau hơn 2 phút: tự cập nhật nền
-  if (document.visibilityState === 'visible' && S.token && S.user && Date.now() - (S.lastSync || 0) > 120000) syncNow();
-});
+  var gap = S.noSync ? 170000 : SYNC_EVERY - 500;
+  if (document.visibilityState === 'visible' && S.token && S.user && Date.now() - (S.lastSync || 0) > gap) syncNow();
+}, 2500);
+function syncOnReturn() {
+  // Quay lại app / chuyển lại tab: cập nhật ngay
+  if (document.visibilityState === 'visible' && S.token && S.user && Date.now() - (S.lastSync || 0) > 3000) syncNow();
+}
+document.addEventListener('visibilitychange', syncOnReturn);
+window.addEventListener('focus', syncOnReturn);
+window.addEventListener('online', syncOnReturn);
 
 /* ============================================================
    ĐIỀU HƯỚNG
@@ -886,9 +909,9 @@ function renderDetail() {
     '<a class="btn" href="tel:' + esc(digits(c.SoDienThoai)) + '" target="_top"><span class="ic">📞</span>Gọi</a>' +
     '<a class="btn" href="https://zalo.me/' + esc(zalo) + '" target="_blank" rel="noopener"><span class="ic">💬</span>Zalo</a>' +
     (map ? '<a class="btn" href="' + esc(map) + '" target="_blank" rel="noopener"><span class="ic">🗺️</span>Bản đồ</a>' : '<span class="btn" style="opacity:.4"><span class="ic">🗺️</span>Bản đồ</span>') +
-    '<button class="btn" data-act="' + (c._pending ? 'pendingNote' : 'edit') + '"><span class="ic">✏️</span>Sửa</button></div></div>' +
-    (c._pending ? '<div class="saving-note">⏳ Đang lưu lên máy chủ… bạn vẫn có thể xem, sửa và ghi chép sau khi lưu xong.</div>' :
-    '<button class="btn primary block" style="margin:0 0 10px" data-act="logForm">📝 Ghi chăm sóc / chuyển giai đoạn</button>') +
+    '<button class="btn" data-act="edit"><span class="ic">✏️</span>Sửa</button></div></div>' +
+    (c._pending ? '<div class="saving-note">⏳ Đang lưu lên máy chủ… bạn cứ tiếp tục sửa và ghi chép, app sẽ tự gửi theo.</div>' : '') +
+    '<button class="btn primary block" style="margin:0 0 10px" data-act="logForm">📝 Ghi chăm sóc / chuyển giai đoạn</button>' +
     '<div class="card"><div class="kv">' + kv + '</div></div>' +
     '</div><div class="detail-side">' +
     '<h3 class="tl-title">Lịch sử chăm sóc' + (logsLoading ? '' : ' (' + logs.length + ')') + '</h3>' +
@@ -1023,7 +1046,7 @@ function collectForm() {
     d.ViDo = loc[0]; d.KinhDo = loc[1];
   } else { d.ViDo = ''; d.KinhDo = ''; }
   if (S.formType !== BIZ) { d.TenDoanhNghiep = ''; d.MaSoThue = ''; d.ChucVu = ''; d.GioHoatDong = ''; d.Email = ''; }
-  if (S.editing && S.editing.MaKH) d.MaKH = S.editing.MaKH;
+  if (S.editing && S.editing.MaKH) d.MaKH = (S.idMap && S.idMap[S.editing.MaKH]) || S.editing.MaKH; // khách vừa tạo đã có mã thật
   return { d: d, err: '' };
 }
 function localPhoneDup(ph, ma) {
@@ -1053,6 +1076,18 @@ function showSimilarConfirm(list, d) {
     '<button class="btn primary block" data-act="confirmSimilar">Không phải trùng – vẫn lưu</button>' +
     '<button class="btn block" data-act="closeModal">Xem lại</button>');
 }
+/* Hàng đợi theo từng khách: khách vừa tạo (mã tạm TMP…) vẫn sửa / ghi chép được ngay,
+   các lệnh sau sẽ tự chờ máy chủ cấp mã thật rồi gửi đúng thứ tự. */
+var PARENT_FAILED = 'PARENT_FAILED';
+S.q = {};
+function afterOps(key) { return S.q[key] || Promise.resolve(key); }
+function chainOp(key, p, idOf) {
+  // Lệnh sau chờ lệnh này xong; lệnh này lỗi thì lệnh sau vẫn chạy với mã cũ (trừ khi khách chưa tạo được)
+  var base = afterOps(key);
+  S.q[key] = p.then(idOf, function (e) { if (/^TMP/.test(key) && !S.q['created_' + key]) throw PARENT_FAILED; return base; });
+  S.q[key].catch(function () {});
+}
+function isParentFail(e) { return e === PARENT_FAILED || errMsg(e) === PARENT_FAILED; }
 function doSave(d) {
   var isNew = !d.MaKH;
   var ph = normPhone(d.SoDienThoai);
@@ -1074,20 +1109,31 @@ function doSave(d) {
   S.detail = { customer: local, logs: S.logs[key] || [] }; S.view = 'detail'; S.editing = null;
   closeModal(); render(); scrollTop();
   S.pendingSaves = (S.pendingSaves || 0) + 1;
-  call('saveCustomer', d, { silent: true }).then(function (res) {
-    S.pendingSaves--;
+  S.qn = S.qn || {}; S.qn[key] = (S.qn[key] || 0) + 1; // số lệnh đang chờ của khách này
+  var p = isNew ? call('saveCustomer', d, { silent: true })
+    : afterOps(key).then(function (realMa) { return call('saveCustomer', Object.assign({}, d, { MaKH: realMa }), { silent: true }); });
+  chainOp(key, p, function (res) { return res.customer.MaKH; });
+  p.then(function (res) {
+    S.pendingSaves--; S.qn[key]--;
     var c = res.customer, ma = c.MaKH;
-    if (isNew) S.customers = S.customers.filter(function (x) { return x.MaKH !== key; });
+    if (isNew) { S.q['created_' + key] = 1; S.idMap = S.idMap || {}; S.idMap[key] = ma; }
+    var cur = S.customers.filter(function (x) { return x.MaKH === key; })[0];
+    if (isNew && cur && S.qn[key] > 0) {
+      // Trong lúc chờ đã sửa / ghi chép thêm: giữ bản trên máy, các lệnh đó sẽ tự cập nhật lên máy chủ
+      c = Object.assign({}, c, cur, { MaKH: ma, NgayTao: c.NgayTao, NguoiTao: c.NguoiTao, _pending: true });
+    }
+    if (key !== ma) { S.customers = S.customers.filter(function (x) { return x.MaKH !== key; }); S.q[ma] = S.q[key]; S.qn[ma] = S.qn[key]; }
     upsertLocal(c);
     if (res.logs) S.logs[ma] = res.logs;
-    else S.logs[ma] = (res.newLogs || []).concat(S.logs[ma] || (isNew ? [] : S.logs[key]) || []);
-    if (isNew) delete S.logs[key];
+    else S.logs[ma] = (res.newLogs || []).concat(S.logs[key] || S.logs[ma] || []);
+    if (key !== ma) delete S.logs[key];
     saveCache();
-    if (S.view === 'detail' && S.detail && S.detail.customer.MaKH === key) { S.detail = { customer: c, logs: S.logs[ma] }; renderDetail(); }
+    if (S.view === 'detail' && S.detail && (S.detail.customer.MaKH === key || S.detail.customer.MaKH === ma)) { S.detail = { customer: c, logs: S.logs[ma] }; renderDetail(); }
     else if (!S.view) refreshViewAfterSync();
     toast(isNew ? 'Đã thêm khách hàng ' + ma : 'Đã lưu thay đổi', 'ok');
   }, function (e) {
-    S.pendingSaves--;
+    S.pendingSaves--; S.qn[key]--;
+    if (isParentFail(e)) return; // khách chưa tạo được: đã báo ở lệnh tạo
     // Hoàn tác và mở lại form với dữ liệu đã nhập để sửa
     if (isNew) { S.customers = S.customers.filter(function (x) { return x.MaKH !== key; }); delete S.logs[key]; }
     else if (prevCustomer) upsertLocal(prevCustomer);
@@ -1211,15 +1257,24 @@ function saveLog() {
   upsertLocal(newC); S.logs[ma] = [temp].concat(prevLogs);
   S.detail = { customer: newC, logs: S.logs[ma] }; closeModal(); render();
   S.pendingSaves = (S.pendingSaves || 0) + 1;
-  call('addLog', d, { silent: true }).then(function (res) {
-    S.pendingSaves--;
-    upsertLocal(res.customer);
-    S.logs[ma] = res.logs ? res.logs : [res.log].concat((S.logs[ma] || []).filter(function (l) { return l !== temp; }));
+  S.qn = S.qn || {}; S.qn[ma] = (S.qn[ma] || 0) + 1;
+  var p = afterOps(ma).then(function (realMa) { return call('addLog', Object.assign({}, d, { MaKH: realMa }), { silent: true }); });
+  chainOp(ma, p, function (res) { return res.customer.MaKH; });
+  p.then(function (res) {
+    S.pendingSaves--; S.qn[ma]--;
+    var real = res.customer.MaKH, others = S.qn[real] > 0 || S.qn[ma] > 0;
+    var keep = S.customers.filter(function (x) { return x.MaKH === real; })[0];
+    // Còn lệnh khác của khách này đang chờ: giữ bản trên máy cho tới lệnh cuối
+    upsertLocal(others && keep ? Object.assign({}, res.customer, keep) : res.customer);
+    S.logs[real] = res.logs ? res.logs : [res.log].concat((S.logs[real] || S.logs[ma] || []).filter(function (l) { return l !== temp; }));
     saveCache();
-    if (S.view === 'detail' && S.detail && S.detail.customer.MaKH === ma) { S.detail = { customer: res.customer, logs: S.logs[ma] }; renderDetail(); }
+    if (S.view === 'detail' && S.detail && (S.detail.customer.MaKH === ma || S.detail.customer.MaKH === real)) {
+      S.detail = { customer: S.customers.filter(function (x) { return x.MaKH === real; })[0] || res.customer, logs: S.logs[real] }; renderDetail();
+    }
     toast('Đã lưu ghi chép', 'ok');
   }, function (e) {
-    S.pendingSaves--;
+    S.pendingSaves--; S.qn[ma]--;
+    if (isParentFail(e)) { toast('Ghi chép chưa lưu được vì khách hàng chưa tạo được', 'err'); return; }
     upsertLocal(prevC); S.logs[ma] = prevLogs;
     if (S.view === 'detail' && S.detail && S.detail.customer.MaKH === ma) { S.detail = { customer: prevC, logs: prevLogs }; renderDetail(); }
     var m = errMsg(e);
