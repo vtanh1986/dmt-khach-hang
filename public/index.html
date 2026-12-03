@@ -1098,7 +1098,7 @@ function initMap(vectorStyle) {
   var vectorLayer = null;
   if (vectorStyle && window.L && L.maplibreGL) {
     try {
-      vectorLayer = L.maplibreGL({ style: vectorStyle, attributionControl: false, interactive: false });
+      vectorLayer = L.maplibreGL({ style: vectorStyle, attributionControl: false, interactive: false, pane: 'vectorPane' });
       vectorLayer.getAttribution = function () { return '© Esri, HERE, Garmin, OpenStreetMap'; };
     } catch (e) { vectorLayer = null; }
   }
@@ -1112,7 +1112,11 @@ function initMap(vectorStyle) {
   ]);
   // Nền vector đè lên nền ảnh (chỉ tên đường): trong lúc vector đang tải vẫn thấy đường phố
   var mainLayer = vectorLayer ? L.layerGroup([street, vectorLayer]) : street;
-  MAP.map = L.map('map', { layers: [mainLayer], zoomControl: true, maxZoom: 19, minZoom: 5 }).setView([18.68, 105.68], 9); // mặc định: Nghệ An
+  MAP.map = L.map('map', { zoomControl: true, maxZoom: 19, minZoom: 5 }).setView([18.68, 105.68], 9); // mặc định: Nghệ An
+  // Lớp riêng cho nền vector, nằm trên nền ảnh tạm và dưới ghim khách hàng
+  MAP.map.createPane('vectorPane').style.zIndex = 250;
+  MAP.map.getPane('vectorPane').style.pointerEvents = 'none';
+  mainLayer.addTo(MAP.map);
   MAP.baseKind = vectorLayer ? 'vector' : 'raster';
   var layersCtl = L.control.layers({ 'Bản đồ': mainLayer, 'Vệ tinh': sat }, null, { position: 'topright', collapsed: true }).addTo(MAP.map);
   // Nếu bản đồ chính không tải được thì tự chuyển sang nguồn dự phòng
