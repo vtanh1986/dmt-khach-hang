@@ -152,6 +152,24 @@
   #toast.show{opacity:1} #toast.err{background:var(--red)} #toast.ok{background:var(--green)}
   .user-row{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer}
 
+  /* Bản đồ */
+  .map-bar .frow{grid-template-columns:1fr 1fr;margin-top:0}
+  .map-info{margin:6px 0}
+  .map{height:calc(100vh - 250px);height:calc(100dvh - 250px);min-height:320px;border-radius:var(--r);border:1px solid var(--line);overflow:hidden;background:#e5e7eb;position:relative;z-index:1}
+  .map-loading{display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted)}
+  .pin{display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--sun);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);vertical-align:middle}
+  .pin.early{background:var(--blue)} .pin.ok{background:var(--green)} .pin.bad{background:var(--red)} .pin.wait{background:#9ca3af}
+  .pin-wrap{background:none;border:0;display:flex;align-items:center;justify-content:center}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;color:var(--muted)}
+  .legend .lg{display:inline-flex;align-items:center;gap:5px}
+  .legend .pin{width:12px;height:12px}
+  .pop{font-family:inherit;font-size:13px;line-height:1.45;display:grid;gap:4px}
+  .pop b{font-size:14px}
+  .pop-act{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+  .pop-act .btn{padding:6px 9px;font-size:12px}
+  .leaflet-popup-content{margin:12px 14px}
+  .leaflet-container a.btn.primary,.leaflet-container .btn.primary{color:#fff}
+
   /* ================== ĐA THIẾT BỊ ================== */
   html{-webkit-text-size-adjust:100%}
   body{overflow-x:hidden}
@@ -174,7 +192,7 @@
     .actions{gap:4px} .actions .btn{font-size:11px;padding:8px 2px}
     .grid2{grid-template-columns:1fr}
     .kv{grid-template-columns:40% 60%;font-size:13px}
-    .tabbar button{font-size:11px}
+    .tabbar button{font-size:10.5px}
     .login-card{padding:22px 16px}
   }
   /* Điện thoại xoay ngang: thanh dưới gọn hơn */
@@ -194,6 +212,7 @@
     .kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
     .kpi{padding:14px} .kpi b{font-size:26px}
     .frow{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .map-bar .frow{grid-template-columns:repeat(4,minmax(0,1fr))}
     .modal{align-items:center} .modal .sheet{border-radius:18px}
     .add-user{width:auto;padding-left:22px;padding-right:22px}
   }
@@ -217,6 +236,7 @@
     .tabbar button.add .ic{background:none;width:auto;height:auto;line-height:1;margin:0;font-size:20px}
     .wrap{max-width:1240px;margin:0 0 0 var(--side);padding:76px 28px 40px}
     .filters{top:56px;padding-top:10px}
+    .map{height:calc(100vh - 210px);min-height:420px}
     .cards.grid{grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
     .kpis{max-width:720px}
     .sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;align-items:start}
@@ -287,6 +307,7 @@
     <button data-act="tab" data-tab="today"><span class="ic">📅</span>Hôm nay</button>
     <button data-act="tab" data-tab="list"><span class="ic">👥</span>Khách hàng</button>
     <button data-act="tab" data-tab="new" class="add"><span class="ic">+</span>Thêm</button>
+    <button data-act="tab" data-tab="map"><span class="ic">🗺️</span>Bản đồ</button>
     <button data-act="tab" data-tab="admin" id="tabAdmin" class="hidden"><span class="ic">⚙️</span>Quản trị</button>
   </div></nav>
 </div>
@@ -569,6 +590,7 @@ function refreshViewAfterSync() {
   }
   var y = window.scrollY;
   if (S.tab === 'list') { renderListItems(); return; }
+  if (S.tab === 'map') { drawMarkers(false); return; }
   if (S.tab === 'today') { renderToday(); window.scrollTo(0, y); }
 }
 document.addEventListener('visibilitychange', function () {
@@ -588,11 +610,13 @@ function render() {
   document.querySelectorAll('.tabbar button').forEach(function (b) {
     b.classList.toggle('on', b.dataset.tab === S.tab && !S.view);
   });
+  if (MAP.map && (S.tab !== 'map' || S.view)) { MAP.map.remove(); MAP.map = null; MAP.layer = null; }
   if (S.view === 'detail') return renderDetail();
   if (S.view === 'form') return renderForm();
   if (S.tab === 'today') return renderToday();
   if (S.tab === 'list') return renderList();
   if (S.tab === 'admin') return renderAdmin();
+  if (S.tab === 'map') return renderMap();
 }
 function scrollTop() { window.scrollTo(0, 0); }
 
@@ -661,7 +685,7 @@ function renderList() {
     '<div class="frow">' +
     '<select id="fStage">' + options(S.cfg.GiaiDoan, f.stage, 'Mọi giai đoạn') + '</select>' +
     '<select id="fType">' + options(S.cfg.LoaiKH, f.type, 'Mọi loại khách') + '</select>' +
-    '<select id="fSched">' + optionsKV([['', 'Mọi lịch hẹn'], ['late', 'Quá hạn'], ['today', 'Hôm nay'], ['week', '7 ngày tới'], ['none', 'Chưa đặt lịch']], f.sched) + '</select>' +
+    '<select id="fSched">' + optionsKV([['', 'Mọi lịch hẹn'], ['late', 'Quá hạn'], ['today', 'Hôm nay'], ['week', '7 ngày tới'], ['none', 'Chưa đặt lịch'], ['noloc', 'Chưa có vị trí']], f.sched) + '</select>' +
     (admin ? '<select id="fStaff">' + optionsKV([['', 'Mọi nhân viên']].concat(S.users.map(function (u) { return [u.email, u.name]; })), f.staff) + '</select>' : '<span></span>') +
     '</div><div class="muted small" id="fCount" style="margin-top:6px"></div></div>' +
     '<div id="listBox"></div>';
@@ -684,7 +708,8 @@ function renderListItems() {
     if (f.stage && c.GiaiDoan !== f.stage) return false;
     if (f.type && c.LoaiKH !== f.type) return false;
     if (f.staff && String(c.NhanVienPhuTrach).toLowerCase() !== f.staff) return false;
-    if (f.sched) {
+    if (f.sched === 'noloc') { if (hasLoc(c)) return false; }
+    else if (f.sched) {
       if (isClosed(c.GiaiDoan)) return false;
       var d = c.NgayLienHeTiep;
       if (f.sched === 'late' && !(d && d < t)) return false;
@@ -956,6 +981,121 @@ function saveLog() {
 }
 
 /* ============================================================
+   BẢN ĐỒ KHÁCH HÀNG (Leaflet + OpenStreetMap, miễn phí)
+   ============================================================ */
+var MAP = { map: null, layer: null, me: null, filter: { stage: '', type: '', staff: '' }, loading: null };
+var LEAFLET = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
+var CLUSTER = 'https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/';
+function hasLoc(c) {
+  return c.ViDo !== '' && c.KinhDo !== '' && c.ViDo != null && c.KinhDo != null && isFinite(Number(c.ViDo)) && isFinite(Number(c.KinhDo));
+}
+function loadCss(href) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l); }
+function loadJs(src) {
+  return new Promise(function (ok, fail) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
+}
+function ensureLeaflet() {
+  if (window.L && window.L.markerClusterGroup) return Promise.resolve();
+  if (!MAP.loading) {
+    loadCss(LEAFLET + 'leaflet.css'); loadCss(CLUSTER + 'MarkerCluster.css'); loadCss(CLUSTER + 'MarkerCluster.Default.css');
+    MAP.loading = loadJs(LEAFLET + 'leaflet.js').then(function () { return loadJs(CLUSTER + 'leaflet.markercluster.js'); });
+    MAP.loading.catch(function () { MAP.loading = null; });
+  }
+  return MAP.loading;
+}
+function mapList() {
+  var f = MAP.filter;
+  return S.customers.filter(function (c) {
+    if (f.stage && c.GiaiDoan !== f.stage) return false;
+    if (f.type && c.LoaiKH !== f.type) return false;
+    if (f.staff && String(c.NhanVienPhuTrach).toLowerCase() !== f.staff) return false;
+    return true;
+  });
+}
+function renderMap() {
+  var f = MAP.filter, admin = S.user.role === 'admin';
+  var legend = [['early', 'Mới / đã tư vấn'], ['', 'Đang chăm sóc'], ['ok', 'Đã chốt'], ['wait', 'Tạm hoãn'], ['bad', 'Từ chối']]
+    .map(function (x) { return '<span class="lg"><i class="pin ' + x[0] + '"></i>' + x[1] + '</span>'; }).join('');
+  $('view').innerHTML =
+    '<div class="map-bar"><div class="frow">' +
+    '<select id="mStage">' + options(S.cfg.GiaiDoan, f.stage, 'Mọi giai đoạn') + '</select>' +
+    '<select id="mType">' + options(S.cfg.LoaiKH, f.type, 'Mọi loại khách') + '</select>' +
+    (admin ? '<select id="mStaff">' + optionsKV([['', 'Mọi nhân viên']].concat(S.users.map(function (u) { return [u.email, u.name]; })), f.staff) + '</select>' : '') +
+    '<button class="btn sm" data-act="locateMe">📍 Vị trí của tôi</button>' +
+    '</div><div class="map-info small muted" id="mapInfo"></div></div>' +
+    '<div id="map" class="map"><div class="map-loading">Đang tải bản đồ…</div></div>' +
+    '<div class="legend small">' + legend + '</div>';
+  ['mStage', 'mType', 'mStaff'].forEach(function (id) {
+    var el = $(id); if (!el) return;
+    el.addEventListener('change', function () {
+      f.stage = $('mStage').value; f.type = $('mType').value; f.staff = $('mStaff') ? $('mStaff').value : '';
+      drawMarkers(true);
+    });
+  });
+  ensureLeaflet().then(initMap, function () {
+    $('map').innerHTML = '<div class="map-loading">Không tải được bản đồ. Kiểm tra kết nối mạng rồi mở lại.</div>';
+  });
+}
+function initMap() {
+  if (S.tab !== 'map' || S.view || !$('map')) return;
+  if (MAP.map) { MAP.map.remove(); MAP.map = null; }
+  $('map').innerHTML = '';
+  var street = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© OpenStreetMap'
+  });
+  var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, attribution: 'Ảnh vệ tinh © Esri'
+  });
+  MAP.map = L.map('map', { layers: [street], zoomControl: true }).setView([18.68, 105.68], 9); // mặc định: Nghệ An
+  L.control.layers({ 'Bản đồ': street, 'Vệ tinh': sat }, null, { position: 'topright' }).addTo(MAP.map);
+  MAP.map.on('locationfound', function (e) {
+    if (MAP.me) MAP.map.removeLayer(MAP.me);
+    MAP.me = L.circleMarker(e.latlng, { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).addTo(MAP.map)
+      .bindPopup('Bạn đang ở đây');
+  });
+  MAP.map.on('locationerror', function () { toast('Không lấy được vị trí của bạn. Hãy cho phép trình duyệt truy cập vị trí.', 'err'); });
+  drawMarkers(true);
+  setTimeout(function () { if (MAP.map) MAP.map.invalidateSize(); }, 150);
+}
+function pinIcon(c) {
+  return L.divIcon({ className: 'pin-wrap', html: '<i class="pin ' + stageClass(c.GiaiDoan) + '"></i>', iconSize: [20, 20], iconAnchor: [10, 10], popupAnchor: [0, -8] });
+}
+function popupHtml(c) {
+  var t = todayStr(), due = '';
+  if (c.NgayLienHeTiep && !isClosed(c.GiaiDoan)) {
+    due = '<div class="' + (c.NgayLienHeTiep < t ? 'due late' : c.NgayLienHeTiep === t ? 'due today' : '') + '">⏰ Hẹn ' + fmtDate(c.NgayLienHeTiep) + '</div>';
+  }
+  var dir = 'https://www.google.com/maps/dir/?api=1&destination=' + c.ViDo + ',' + c.KinhDo;
+  return '<div class="pop"><b>' + (c.LoaiKH === BIZ ? '🏭 ' : '🏠 ') + esc(custName(c)) + '</b>' +
+    '<div><span class="badge ' + stageClass(c.GiaiDoan) + '">' + esc(c.GiaiDoan) + '</span></div>' +
+    '<div class="muted">📞 ' + esc(c.SoDienThoai) + (c.DiaChi ? '<br>' + esc(c.DiaChi) : '') + '</div>' + due +
+    (S.user.role === 'admin' ? '<div class="muted">👤 ' + esc(staffName(c.NhanVienPhuTrach)) + '</div>' : '') +
+    '<div class="pop-act"><a class="btn sm" href="tel:' + esc(digits(c.SoDienThoai)) + '" target="_top">📞 Gọi</a>' +
+    '<a class="btn sm" href="' + esc(dir) + '" target="_blank" rel="noopener">🧭 Chỉ đường</a>' +
+    '<button class="btn sm primary" data-act="open" data-id="' + esc(c.MaKH) + '">Xem chi tiết</button></div></div>';
+}
+function drawMarkers(fit) {
+  if (!MAP.map) return;
+  if (MAP.layer) MAP.map.removeLayer(MAP.layer);
+  MAP.layer = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 45 });
+  var list = mapList(), withLoc = list.filter(hasLoc), pts = [];
+  withLoc.forEach(function (c) {
+    var ll = [Number(c.ViDo), Number(c.KinhDo)];
+    pts.push(ll);
+    L.marker(ll, { icon: pinIcon(c), title: custName(c) }).bindPopup(popupHtml(c), { maxWidth: 280, minWidth: 230 }).addTo(MAP.layer);
+  });
+  MAP.map.addLayer(MAP.layer);
+  if (fit && pts.length) MAP.map.fitBounds(pts, { padding: [40, 40], maxZoom: 16 });
+  var noLoc = list.length - withLoc.length;
+  $('mapInfo').innerHTML = 'Đang hiện <b>' + withLoc.length + '</b> khách có vị trí' +
+    (noLoc ? ' · <a href="#" data-act="showNoLoc">' + noLoc + ' khách chưa có vị trí</a>' : '');
+}
+function locateMe() {
+  if (!MAP.map) return;
+  toast('Đang lấy vị trí của bạn...');
+  MAP.map.locate({ setView: true, maxZoom: 15, enableHighAccuracy: true });
+}
+
+/* ============================================================
    QUẢN TRỊ: DANH SÁCH EMAIL ĐƯỢC PHÉP ĐĂNG NHẬP
    ============================================================ */
 function renderAdmin() {
@@ -1009,6 +1149,8 @@ var ACTIONS = {
   open: function (ds) { openCustomer(ds.id); },
   back: function () { S.view = null; render(); },
   stage: function (ds) { S.filter = { q: '', stage: ds.stage, type: '', sched: '', staff: '' }; setTab('list'); },
+  showNoLoc: function () { S.filter = { q: '', stage: '', type: '', sched: 'noloc', staff: '' }; setTab('list'); },
+  locateMe: function () { locateMe(); },
   showNoSched: function () { S.filter = { q: '', stage: '', type: '', sched: 'none', staff: '' }; setTab('list'); },
   edit: function () { openForm(S.detail.customer); },
   cancelForm: function () { var wasEdit = S.editing && S.editing.MaKH; S.editing = null; S.view = wasEdit ? 'detail' : null; render(); },
