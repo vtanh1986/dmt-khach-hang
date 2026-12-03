@@ -1045,23 +1045,28 @@ function initMap() {
   if (S.tab !== 'map' || S.view || !$('map')) return;
   if (MAP.map) { MAP.map.remove(); MAP.map = null; }
   $('map').innerHTML = '';
-  // Bản đồ đường phố: Esri (dự phòng: OpenStreetMap Pháp). Máy chủ OSM gốc chặn truy cập, CARTO đòi khóa API.
-  var street = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 19, attribution: '© Esri, HERE, Garmin, OpenStreetMap'
+  // Nền bản đồ chỉ có tên đường, KHÔNG in tên phường/xã (các nền miễn phí vẫn dùng tên cũ trước sáp nhập 1/7/2025)
+  var roads = function () {
+    return L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 });
+  };
+  var streetBase = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, maxNativeZoom: 16, attribution: '© Esri, HERE, Garmin, OpenStreetMap'
   });
+  var street = L.layerGroup([streetBase, roads()]);
+  // Dự phòng khi Esri không tải được (nền này vẫn có tên phường cũ)
   var streetEsri = L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {
     maxZoom: 19, subdomains: 'abc', attribution: '© OpenStreetMap France'
   });
   var sat = L.layerGroup([
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Ảnh vệ tinh © Esri' }),
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 })
+    roads()
   ]);
   MAP.map = L.map('map', { layers: [street], zoomControl: true }).setView([18.68, 105.68], 9); // mặc định: Nghệ An
   var layersCtl = L.control.layers({ 'Bản đồ': street, 'Vệ tinh': sat }, null, { position: 'topright', collapsed: true }).addTo(MAP.map);
   // Nếu bản đồ chính không tải được thì tự chuyển sang nguồn dự phòng
   var ok = 0, bad = 0, switched = false;
-  street.on('tileload', function () { ok++; });
-  street.on('tileerror', function () {
+  streetBase.on('tileload', function () { ok++; });
+  streetBase.on('tileerror', function () {
     bad++;
     if (!switched && ok === 0 && bad >= 3 && MAP.map) {
       switched = true;
