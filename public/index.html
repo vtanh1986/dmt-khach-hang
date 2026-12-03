@@ -151,6 +151,96 @@
     padding:10px 16px;border-radius:10px;font-size:14px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s}
   #toast.show{opacity:1} #toast.err{background:var(--red)} #toast.ok{background:var(--green)}
   .user-row{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer}
+
+  /* ================== ĐA THIẾT BỊ ================== */
+  html{-webkit-text-size-adjust:100%}
+  body{overflow-x:hidden}
+  img{max-width:100%}
+  .cards .card{margin-bottom:10px}
+  .cust{transition:border-color .15s, box-shadow .15s}
+  @media (hover:hover){ .cust:hover{border-color:#fcd34d;box-shadow:0 2px 10px rgba(180,83,9,.08)} .btn:hover{filter:brightness(.97)} }
+  header .in{padding-left:max(12px, env(safe-area-inset-left));padding-right:max(12px, env(safe-area-inset-right))}
+  .wrap{padding-left:max(12px, env(safe-area-inset-left));padding-right:max(12px, env(safe-area-inset-right))}
+  .savebar{bottom:calc(64px + env(safe-area-inset-bottom))}
+  #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+
+  /* Điện thoại: ẩn tên người dùng ở thanh trên để tiêu đề hiện đủ */
+  @media (max-width:699px){ header .who{display:none} }
+  /* Điện thoại nhỏ (≤ 380px) */
+  @media (max-width:380px){
+    body{font-size:14px}
+    header .brand{font-size:15px}
+    .kpis{gap:6px} .kpi{padding:8px 4px} .kpi b{font-size:19px} .kpi span{font-size:11px}
+    .actions{gap:4px} .actions .btn{font-size:11px;padding:8px 2px}
+    .grid2{grid-template-columns:1fr}
+    .kv{grid-template-columns:40% 60%;font-size:13px}
+    .tabbar button{font-size:11px}
+    .login-card{padding:22px 16px}
+  }
+  /* Điện thoại xoay ngang: thanh dưới gọn hơn */
+  @media (max-height:500px) and (orientation:landscape){
+    .tabbar button{padding:4px 2px 5px} .tabbar button .ic{font-size:17px}
+    .tabbar button.add .ic{width:28px;height:28px;line-height:28px;font-size:20px}
+    .login{align-items:flex-start}
+  }
+
+  /* Máy tính bảng (≥ 700px) */
+  @media (min-width:700px){
+    .wrap{max-width:980px}
+    header .in{max-width:980px}
+    .tabbar .in{max-width:980px}
+    .cards.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .cards.grid .card{margin:0}
+    .kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+    .kpi{padding:14px} .kpi b{font-size:26px}
+    .frow{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .modal{align-items:center} .modal .sheet{border-radius:18px}
+    .add-user{width:auto;padding-left:22px;padding-right:22px}
+  }
+
+  /* Máy tính (≥ 1024px): menu bên trái, nội dung rộng */
+  @media (min-width:1024px){
+    :root{--side:220px}
+    body{background:#f3f4f6}
+    header{position:fixed;left:0;right:0;top:0;height:56px}
+    header .in{max-width:none;height:56px;padding-left:24px;padding-right:24px}
+    header .brand{font-size:17px;flex:0 0 auto;min-width:calc(var(--side) - 24px);overflow:visible}
+    header .who{margin-left:auto}
+    .tabbar{top:56px;bottom:0;right:auto;width:var(--side);border-top:0;border-right:1px solid var(--line);display:block;padding:14px 10px}
+    .tabbar .in{flex-direction:column;gap:4px;max-width:none}
+    .tabbar button{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;font-size:15px;text-align:left;color:#374151}
+    .tabbar button .ic{display:inline-block;font-size:19px;width:24px;text-align:center}
+    .tabbar button:hover{background:var(--gray-l)}
+    .tabbar button.on{background:var(--sun-l);color:var(--sun-d)}
+    .tabbar button.add{order:-1;background:var(--sun);color:#fff;font-weight:700;margin-bottom:10px;justify-content:center}
+    .tabbar button.add:hover{background:#ea980a}
+    .tabbar button.add .ic{background:none;width:auto;height:auto;line-height:1;margin:0;font-size:20px}
+    .wrap{max-width:1240px;margin:0 0 0 var(--side);padding:76px 28px 40px}
+    .filters{top:56px;padding-top:10px}
+    .cards.grid{grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+    .kpis{max-width:720px}
+    .sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;align-items:start}
+    .detail-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:24px;align-items:start}
+    .detail-side{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:4px 18px 16px;position:sticky;top:72px;max-height:calc(100vh - 92px);overflow:auto}
+    .tl-title{margin-top:14px}
+    .form-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+    .form-cols .fieldset{margin-bottom:12px}
+    .savebar{bottom:0;max-width:520px;margin-left:auto}
+    #toast{bottom:28px;left:calc(50% + var(--side) / 2)}
+    .back{display:inline-flex}
+    h2{font-size:21px}
+  }
+  /* Màn hình rất rộng */
+  @media (min-width:1600px){
+    .wrap{max-width:1440px}
+  }
+  /* In ấn: chỉ in nội dung */
+  @media print{
+    header,.tabbar,.savebar,.actions,[data-act=logForm],[data-act=delete],.back,#toast,#loading{display:none!important}
+    .wrap{margin:0;padding:0;max-width:none}
+    body{background:#fff}
+    .detail-side{position:static;max-height:none;border:0}
+  }
 </style>
 </head>
 <body>
@@ -432,7 +522,7 @@ function applyBoot(res) {
   S.user = res.user; S.cfg = res.cfg; S.users = res.users; S.customers = res.customers;
   S.logs = res.logs || S.logs || {};
   S.lastSync = Date.now();
-  $('brandName').textContent = S.cfg.TenCongTy || 'Solar Sông Lam';
+  $('brandName').textContent = 'Quản lý khách hàng';
   $('whoName').textContent = S.user.name;
   $('whoRole').textContent = S.user.role === 'admin' ? 'Quản trị' : 'Nhân viên';
   $('tabAdmin').classList.toggle('hidden', S.user.role !== 'admin');
@@ -525,9 +615,9 @@ function custCard(c) {
     '</div>';
 }
 function section(title, list, emptyText, moreAct) {
-  var h = '<div class="sec-title"><h3>' + title + ' (' + list.length + ')</h3>' + (moreAct && list.length > 5 ? '<button class="btn sm ghost" data-act="' + moreAct + '">Xem tất cả →</button>' : '') + '</div>';
-  if (!list.length) return h + '<div class="empty">' + emptyText + '</div>';
-  return h + list.slice(0, moreAct ? 5 : 100).map(custCard).join('');
+  var h = '<section class="sec"><div class="sec-title"><h3>' + title + ' (' + list.length + ')</h3>' + (moreAct && list.length > 5 ? '<button class="btn sm ghost" data-act="' + moreAct + '">Xem tất cả →</button>' : '') + '</div>';
+  if (!list.length) return h + '<div class="empty">' + emptyText + '</div></section>';
+  return h + '<div class="cards">' + list.slice(0, moreAct ? 5 : 100).map(custCard).join('') + '</div></section>';
 }
 function renderToday() {
   var t = todayStr(), in7 = addDays(7);
@@ -551,10 +641,11 @@ function renderToday() {
     '<div class="kpi"><b>' + open.filter(function (c) { return !isWon(c.GiaiDoan); }).length + '</b><span>Đang chăm sóc</span></div>' +
     '<div class="kpi"><b style="color:var(--green)">' + won + '</b><span>Đã chốt</span></div></div>' +
     (chips ? '<div class="chips">' + chips + '</div>' : '') +
+    '<div class="sections">' +
     section('🔴 Quá hạn liên hệ', overdue, 'Không có khách quá hạn 👍') +
     section('🟠 Cần liên hệ hôm nay', today, 'Hôm nay chưa có lịch hẹn') +
     section('🗓️ 7 ngày tới', upcoming, 'Chưa có lịch hẹn trong 7 ngày tới') +
-    section('⚪ Chưa đặt lịch hẹn', nosched, 'Khách nào cũng đã có lịch hẹn', 'showNoSched') +
+    section('⚪ Chưa đặt lịch hẹn', nosched, 'Khách nào cũng đã có lịch hẹn', 'showNoSched') + '</div>' +
     (S.customers.length === 0 ? '<button class="btn primary block" data-act="tab" data-tab="new">+ Thêm khách hàng đầu tiên</button>' : '');
   scrollTop();
 }
@@ -609,7 +700,7 @@ function renderListItems() {
     return true;
   }).sort(function (a, b) { return String(b.NgayCapNhat).localeCompare(String(a.NgayCapNhat)); });
   $('fCount').textContent = list.length + ' khách hàng';
-  $('listBox').innerHTML = list.length ? list.map(custCard).join('') :
+  $('listBox').innerHTML = list.length ? '<div class="cards grid">' + list.map(custCard).join('') + '</div>' :
     '<div class="empty">Không có khách hàng phù hợp.<br><br><button class="btn primary" data-act="tab" data-tab="new">+ Thêm khách hàng</button></div>';
 }
 
@@ -675,6 +766,7 @@ function renderDetail() {
   }).join('');
   $('view').innerHTML =
     '<button class="btn sm ghost back" data-act="back">← Quay lại</button>' +
+    '<div class="detail-grid"><div class="detail-main">' +
     '<div class="card"><div class="cust"><div class="r1"><div class="nm" style="font-size:18px">' + (c.LoaiKH === BIZ ? '🏭 ' : '🏠 ') + esc(custName(c)) + '</div>' +
     '<span class="badge ' + stageClass(c.GiaiDoan) + '">' + esc(c.GiaiDoan) + '</span></div></div>' +
     '<div class="actions">' +
@@ -684,9 +776,11 @@ function renderDetail() {
     '<button class="btn" data-act="edit"><span class="ic">✏️</span>Sửa</button></div></div>' +
     '<button class="btn primary block" style="margin:0 0 10px" data-act="logForm">📝 Ghi chăm sóc / chuyển giai đoạn</button>' +
     '<div class="card"><div class="kv">' + kv + '</div></div>' +
-    '<h3>Lịch sử chăm sóc' + (logsLoading ? '' : ' (' + logs.length + ')') + '</h3>' +
+    '</div><div class="detail-side">' +
+    '<h3 class="tl-title">Lịch sử chăm sóc' + (logsLoading ? '' : ' (' + logs.length + ')') + '</h3>' +
     (logsLoading ? '<div class="empty">Đang tải lịch sử…</div>' : tl ? '<div class="tl">' + tl + '</div>' : '<div class="empty">Chưa có ghi chép nào.</div>') +
-    (admin ? '<button class="btn danger block" data-act="delete">🗑️ Xóa khách hàng này</button>' : '');
+    (admin ? '<button class="btn danger block" data-act="delete">🗑️ Xóa khách hàng này</button>' : '') +
+    '</div></div>';
 }
 
 /* ============================================================
@@ -720,7 +814,7 @@ function renderForm() {
     '<button type="button" data-act="ftype" data-type="' + HOME + '" class="' + (!biz ? 'on' : '') + '">🏠 Hộ gia đình</button>' +
     '<button type="button" data-act="ftype" data-type="' + BIZ + '" class="' + (biz ? 'on' : '') + '">🏭 Doanh nghiệp / Nhà xưởng</button></div>' +
 
-    '<div class="fieldset"><div class="legend">Thông tin liên hệ</div>' +
+    '<div class="form-cols"><div class="fieldset"><div class="legend">Thông tin liên hệ</div>' +
     (biz ? inp('TenDoanhNghiep', 'Tên doanh nghiệp', { req: 1, ph: 'Công ty TNHH ...' }) +
       '<div class="grid2">' + inp('MaSoThue', 'Mã số thuế', { mode: 'numeric' }) + inp('ChucVu', 'Chức vụ người liên hệ', { ph: 'Giám đốc, kế toán...' }) + '</div>' : '') +
     inp('HoTen', biz ? 'Người liên hệ' : 'Họ tên chủ nhà', { req: 1 }) +
@@ -741,7 +835,7 @@ function renderForm() {
     '<div class="grid2">' + sel('LoaiMai', 'Loại mái', S.cfg.LoaiMai, '— Chọn —') + inp('DienTichMai_m2', 'Diện tích mái (m²)', { mode: 'decimal' }) + '</div>' +
     inp('CongSuatDuKien_kWp', 'Công suất dự kiến (kWp)', { mode: 'decimal' }) + '</div>' +
 
-    '<div class="fieldset"><div class="legend">Theo dõi</div>' +
+    '</div><div class="fieldset"><div class="legend">Theo dõi</div>' +
     '<div class="grid2"><div><label for="f_GiaiDoan">Giai đoạn</label><select id="f_GiaiDoan">' + options(S.cfg.GiaiDoan, stage) + '</select></div>' +
     inp('NgayLienHeTiep', 'Hẹn liên hệ tiếp', { type: 'date' }) + '</div>' +
     '<div id="wrapLyDo" class="' + (stage === rejectStage() ? '' : 'hidden') + '">' + sel('LyDoTuChoi', 'Lý do từ chối', S.cfg.LyDoTuChoi, '— Chọn lý do —') + '</div>' +
@@ -883,7 +977,7 @@ function drawUsers() {
   $('userBox').innerHTML =
     '<p class="muted small" style="margin-top:-6px">Chỉ những Gmail có trạng thái <b>Hoạt động</b> trong danh sách này mới đăng nhập được. ' +
     'Khi chuyển sang <b>Khóa</b>, người đó bị đăng xuất ngay ở lần thao tác tiếp theo.</p>' +
-    '<button class="btn primary block" style="margin:0 0 12px" data-act="editUser" data-email="">+ Thêm email được phép</button>' + rows +
+    '<button class="btn primary block add-user" style="margin:0 0 12px" data-act="editUser" data-email="">+ Thêm email được phép</button><div class="cards grid">' + rows + '</div>' +
     '<h3>Danh mục</h3><div class="card small">Các danh mục (giai đoạn, nguồn khách, loại mái, lý do từ chối, tên công ty...) sửa trực tiếp trong sheet <b>CauHinh</b> của Google Sheet, các giá trị cách nhau bằng dấu <b>;</b>. Tải lại app để áp dụng.</div>';
 }
 function openUserForm(email) {
