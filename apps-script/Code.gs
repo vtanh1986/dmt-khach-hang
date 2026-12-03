@@ -65,7 +65,7 @@ const DEFAULT_CONFIG = [
 
 // Client ID Google (OAuth "Web application") dùng cho nút "Đăng nhập bằng Google".
 // Để trống '' nếu chỉ muốn đăng nhập bằng mã gửi qua Gmail.
-const GOOGLE_CLIENT_ID = '';
+const GOOGLE_CLIENT_ID = '108073500053-2ude9nlareujgpu9j1g80u98u3daak11.apps.googleusercontent.com';
 
 const OTP_TTL_SEC = 600;        // mã OTP có hiệu lực 10 phút
 const OTP_RESEND_SEC = 60;      // phải đợi 60 giây mới gửi lại
