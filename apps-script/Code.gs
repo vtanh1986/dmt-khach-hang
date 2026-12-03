@@ -172,6 +172,7 @@ function setup() {
       ss.deleteSheet(sh);
     }
   });
+  cacheDel_(CACHE_USERS); cacheDel_(CACHE_CFG);
   return 'Cài đặt xong. Quản trị viên: ' + readTable_(SHEET.USERS).map(function (u) { return u.Email; }).join(', ');
 }
 
@@ -267,13 +268,13 @@ function createSession_(u) {
   props.setProperty('S_' + sha256_(token), JSON.stringify({ e: normEmail_(u.Email), x: Date.now() + days * 86400000 }));
   cleanupSessions_();
 
-  // Ghi thời điểm đăng nhập cuối
-  const sh = sheet_(SHEET.USERS);
-  const headers = headerRow_(sh);
-  const col = headers.indexOf('DangNhapCuoi') + 1;
-  if (col > 0 && u._row) sh.getRange(u._row, col).setValue(nowStr_());
+  // Ghi thời điểm đăng nhập cuối (đọc lại sheet để chắc đúng dòng)
+  const fresh = readTable_(SHEET.USERS).filter(function (x) { return normEmail_(x.Email) === normEmail_(u.Email); })[0];
+  if (fresh) updateCells_(SHEET.USERS, fresh._row, { DangNhapCuoi: nowStr_() });
 
-  return { token: token, user: userInfo_(u) };
+  // Trả luôn dữ liệu để giao diện không phải gọi thêm 1 lượt nữa
+  const user = userInfo_(u);
+  return { token: token, user: user, boot: bootstrap_(user) };
 }
 
 function cleanupSessions_() {
@@ -337,16 +338,34 @@ function requireAdmin_(user) {
 }
 
 function bootstrap_(user) {
+  const customers = visibleCustomers_(user);
+  const ids = {};
+  customers.forEach(function (c) { ids[c.MaKH] = 1; });
+  // Kèm lịch sử chăm sóc (30 ghi chép gần nhất mỗi khách) để mở khách hàng là thấy ngay
+  const logs = {};
+  readTable_(SHEET.LOGS).forEach(function (l) {
+    if (ids[l.MaKH]) (logs[l.MaKH] = logs[l.MaKH] || []).push(pub_(l));
+  });
+  Object.keys(logs).forEach(function (k) {
+    logs[k].sort(cmpLog_);
+    if (logs[k].length > 30) logs[k] = logs[k].slice(0, 30);
+  });
   return {
     user: user,
     cfg: getConfig_(),
     users: activeUsers_(),
-    customers: visibleCustomers_(user)
+    customers: customers,
+    logs: logs,
+    syncedAt: nowStr_()
   };
 }
 
+function cmpLog_(a, b) {
+  return String(b.Ngay).localeCompare(String(a.Ngay)) || String(b.MaCS).localeCompare(String(a.MaCS));
+}
+
 function activeUsers_() {
-  return readTable_(SHEET.USERS)
+  return usersCached_()
     .filter(function (u) { return u.TrangThai === STATUS_ACTIVE; })
     .map(function (u) { return { email: normEmail_(u.Email), name: u.HoTen || u.Email, role: u.VaiTro }; });
 }
@@ -383,7 +402,7 @@ function logsFor_(ma) {
   return readTable_(SHEET.LOGS)
     .filter(function (l) { return l.MaKH === ma; })
     .map(pub_)
-    .sort(function (a, b) { return String(b.Ngay).localeCompare(String(a.Ngay)) || String(b.MaCS).localeCompare(String(a.MaCS)); });
+    .sort(cmpLog_);
 }
 
 // ---------- LƯU KHÁCH HÀNG ----------
@@ -567,6 +586,7 @@ function saveUser_(admin, d) {
       const o = { Email: email, HoTen: name, VaiTro: role, TrangThai: status, NgayTao: nowStr_(), DangNhapCuoi: '' };
       sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length).setValues([headers.map(function (h) { return toCell_(h, o[h]); })]);
     }
+    cacheDel_(CACHE_USERS);
     return { users: listUsers_(), active: activeUsers_() };
   } finally {
     lock.releaseLock();
@@ -596,19 +616,47 @@ function headerRow_(sh) {
 }
 
 function readTable_(name) {
-  const sh = sheet_(name);
-  const lastRow = sh.getLastRow();
-  const headers = headerRow_(sh);
-  if (lastRow < 2 || !headers.length) return [];
-  const values = sh.getRange(2, 1, lastRow - 1, headers.length).getValues();
+  // Đọc cả bảng trong 1 lần gọi (nhanh hơn nhiều so với đọc từng phần)
+  const values = sheet_(name).getDataRange().getValues();
+  if (values.length < 2) return [];
+  const headers = values[0].map(function (h) { return String(h).trim(); });
   const out = [];
-  values.forEach(function (r, i) {
-    if (r.every(function (v) { return v === '' || v === null; })) return;
-    const o = { _row: i + 2 };
+  for (let i = 1; i < values.length; i++) {
+    const r = values[i];
+    if (r.every(function (v) { return v === '' || v === null; })) continue;
+    const o = { _row: i + 1 };
     headers.forEach(function (h, j) { if (h) o[h] = normalize_(h, r[j]); });
     out.push(o);
-  });
+  }
   return out;
+}
+
+// ---------- BỘ NHỚ ĐỆM (giảm số lần đọc Google Sheet) ----------
+const CACHE_USERS = 'c_users_v1';
+const CACHE_CFG = 'c_cfg_v1';
+function cacheGet_(k) {
+  try { const v = CacheService.getScriptCache().get(k); return v ? JSON.parse(v) : null; } catch (e) { return null; }
+}
+function cachePut_(k, v, ttl) {
+  try { const t = JSON.stringify(v); if (t.length < 90000) CacheService.getScriptCache().put(k, t, ttl); } catch (e) { /* bỏ qua */ }
+}
+function cacheDel_(k) {
+  try { CacheService.getScriptCache().remove(k); } catch (e) { /* bỏ qua */ }
+}
+/** Danh sách người dùng, lưu đệm 60 giây (tự xóa khi sửa sheet NguoiDung). */
+function usersCached_() {
+  let u = cacheGet_(CACHE_USERS);
+  if (!u) { u = readTable_(SHEET.USERS); cachePut_(CACHE_USERS, u, 60); }
+  return u;
+}
+
+/** Khi sửa tay trong Google Sheet: xóa bộ nhớ đệm để app thấy thay đổi ngay. */
+function onEdit(e) {
+  try {
+    const n = e && e.range && e.range.getSheet().getName();
+    if (n === SHEET.USERS) cacheDel_(CACHE_USERS);
+    if (n === SHEET.CONFIG) cacheDel_(CACHE_CFG);
+  } catch (err) { /* bỏ qua */ }
 }
 
 function normalize_(h, v) {
@@ -675,17 +723,21 @@ function pub_(o) {
 function findUser_(email) {
   email = normEmail_(email);
   if (!email) return null;
-  return readTable_(SHEET.USERS).filter(function (u) { return normEmail_(u.Email) === email; })[0] || null;
+  return usersCached_().filter(function (u) { return normEmail_(u.Email) === email; })[0] || null;
 }
 
 function getConfig_() {
-  const map = {};
-  DEFAULT_CONFIG.forEach(function (r) { map[r[0]] = r[1]; });
-  try {
-    readTable_(SHEET.CONFIG).forEach(function (r) {
-      if (r.Khoa && String(r.GiaTri).trim() !== '') map[String(r.Khoa).trim()] = String(r.GiaTri);
-    });
-  } catch (e) { /* chưa setup: dùng mặc định */ }
+  let map = cacheGet_(CACHE_CFG);
+  if (!map) {
+    map = {};
+    DEFAULT_CONFIG.forEach(function (r) { map[r[0]] = r[1]; });
+    try {
+      readTable_(SHEET.CONFIG).forEach(function (r) {
+        if (r.Khoa && String(r.GiaTri).trim() !== '') map[String(r.Khoa).trim()] = String(r.GiaTri);
+      });
+      cachePut_(CACHE_CFG, map, 300);
+    } catch (e) { /* chưa setup: dùng mặc định */ }
+  }
   const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi'];
   const cfg = {};
   Object.keys(map).forEach(function (k) {

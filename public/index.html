@@ -11,6 +11,9 @@
 <meta name="theme-color" content="#f59e0b">
 <meta name="robots" content="noindex, nofollow">
 <title>Solar Sông Lam – Quản lý khách hàng</title>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
+<link rel="preconnect" href="https://accounts.google.com">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -114,6 +117,7 @@
   .tl .it{position:relative;margin-bottom:14px}
   .tl .it:before{content:"";position:absolute;left:-21px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--sun);border:2px solid #fff}
   .tl .it.sys:before{background:#cbd5e1}
+  .tl .it.pending{opacity:.6}
   .tl .meta{font-size:12px;color:var(--muted)}
   .tl .body{white-space:pre-wrap}
   .back{margin-bottom:8px}
@@ -209,7 +213,7 @@
 var TOKEN_KEY = 'sunCRM_token', EMAIL_KEY = 'sunCRM_email';
 var BIZ = 'Doanh nghiệp / Nhà xưởng', HOME = 'Hộ gia đình';
 var S = {
-  token: null, user: null, cfg: null, users: [], customers: [],
+  token: null, user: null, cfg: null, users: [], customers: [], logs: {}, lastSync: 0,
   tab: 'today', view: null, detail: null, editing: null, formType: HOME,
   filter: { q: '', stage: '', type: '', sched: '', staff: '' }, allUsers: []
 };
@@ -232,11 +236,12 @@ function toast(msg, type) {
   var t = $('toast'); t.textContent = msg; t.className = 'show ' + (type || '');
   clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.className = ''; }, 3200);
 }
-var loadingCount = 0;
-function loading(on) {
+var loadingCount = 0, blockCount = 0;
+function loading(on, silent) {
   loadingCount += on ? 1 : -1; if (loadingCount < 0) loadingCount = 0;
+  if (!silent) { blockCount += on ? 1 : -1; if (blockCount < 0) blockCount = 0; }
   $('loading').classList.toggle('hidden', loadingCount === 0);
-  $('blocker').classList.toggle('hidden', loadingCount === 0);
+  $('blocker').classList.toggle('hidden', blockCount === 0);
 }
 
 /* Gọi máy chủ: chạy được cả trong Apps Script (google.script.run)
@@ -272,15 +277,30 @@ function run(fn) {
     return j.data;
   });
 }
-function call(action, data) {
-  loading(true);
-  return run('api', S.token, action, data || {}).then(function (res) { loading(false); return res; }, function (e) {
-    loading(false);
+function call(action, data, opts) {
+  var silent = !!(opts && opts.silent);
+  loading(true, silent);
+  return run('api', S.token, action, data || {}).then(function (res) { loading(false, silent); return res; }, function (e) {
+    loading(false, silent);
     if (errMsg(e).indexOf('AUTH_REQUIRED') >= 0) { forceLogout('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.'); }
     throw e;
   });
 }
 function safe(p) { return p.catch(function (e) { var m = errMsg(e); if (m.indexOf('AUTH_REQUIRED') < 0) toast(m, 'err'); }); }
+
+/* ---- Bộ nhớ đệm trên máy: mở app là thấy dữ liệu ngay, rồi cập nhật nền ---- */
+var CACHE_KEY = 'sunCRM_cache_v1';
+function saveCache() {
+  if (!S.user) return;
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ email: S.user.email, at: Date.now(),
+      data: { user: S.user, cfg: S.cfg, users: S.users, customers: S.customers, logs: S.logs } }));
+  } catch (e) { /* bộ nhớ đầy hoặc bị chặn: bỏ qua */ }
+}
+function loadCache() {
+  try { var c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); return c && c.data && c.data.user ? c : null; } catch (e) { return null; }
+}
+function clearCache() { try { localStorage.removeItem(CACHE_KEY); } catch (e) {} }
 
 /* Cấu hình */
 function stageClass(st) {
@@ -311,22 +331,22 @@ function options(list, sel, blank) {
 /* ============================================================
    ĐĂNG NHẬP
    ============================================================ */
-var G = { clientId: '', ready: false, useOtp: false };
+var G = { clientId: '', ready: false, expected: false, useOtp: false };
 function showLogin(msg, isErr) {
   $('app').classList.add('hidden'); $('login').classList.remove('hidden');
-  var google = G.ready && !G.useOtp;
+  var google = (G.ready || G.expected) && !G.useOtp;
   $('stepGoogle').classList.toggle('hidden', !google);
   $('stepEmail').classList.toggle('hidden', google);
   $('stepCode').classList.add('hidden');
-  $('stepBackGoogle').classList.toggle('hidden', !(G.ready && G.useOtp));
+  $('stepBackGoogle').classList.toggle('hidden', !((G.ready || G.expected) && G.useOtp));
   $('loginEmail').value = load(EMAIL_KEY) || '';
   setLoginMsg(msg || '', isErr);
 }
 
 /* ---- Đăng nhập bằng Google ---- */
 function setupGoogle(clientId) {
-  if (!clientId || IN_GAS) return;
-  G.clientId = clientId;
+  if (!clientId || IN_GAS || G.clientId) return;
+  G.clientId = clientId; G.expected = true;
   var s = document.createElement('script');
   s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
   s.onload = function () {
@@ -343,9 +363,16 @@ function setupGoogle(clientId) {
         var m = $('loginMsg').textContent;
         showLogin(m === 'Đang tải...' ? '' : m, $('loginMsg').classList.contains('err'));
       }
-    } catch (e) { /* không tải được Google: dùng mã OTP */ }
+    } catch (e) { googleFailed(); }
   };
+  s.onerror = googleFailed;
   document.head.appendChild(s);
+  setTimeout(function () { if (!G.ready) googleFailed(); }, 8000);
+}
+function googleFailed() {
+  if (G.ready || !G.expected) return;
+  G.expected = false; // không tải được Google → dùng đăng nhập bằng mã
+  if (!S.token && !$('login').classList.contains('hidden')) showLogin('');
 }
 function onGoogleCredential(resp) {
   if (!resp || !resp.credential) { setLoginMsg('Không nhận được thông tin đăng nhập từ Google.', true); return; }
@@ -353,9 +380,7 @@ function onGoogleCredential(resp) {
   loading(true);
   run('loginGoogle', resp.credential).then(function (res) {
     loading(false);
-    S.token = res.token; store(TOKEN_KEY, res.token);
-    setLoginMsg('');
-    startApp();
+    afterLogin(res);
   }, function (e) { loading(false); setLoginMsg(errMsg(e), true); });
 }
 function setLoginMsg(m, isErr) { var el = $('loginMsg'); el.textContent = m; el.className = 'msg ' + (m ? (isErr ? 'err' : 'ok') : ''); }
@@ -381,38 +406,85 @@ function submitOtp() {
   loading(true);
   run('verifyOtp', email, code).then(function (res) {
     loading(false);
-    S.token = res.token; store(TOKEN_KEY, res.token);
-    setLoginMsg('');
-    startApp();
+    afterLogin(res);
   }, function (e) { loading(false); setLoginMsg(errMsg(e), true); });
 }
+function afterLogin(res) {
+  S.token = res.token; store(TOKEN_KEY, res.token);
+  setLoginMsg('');
+  if (res.boot) { applyBoot(res.boot); setTab('today'); }
+  else startApp();
+}
 function forceLogout(msg) {
-  S.token = null; store(TOKEN_KEY, null); closeModal();
+  S.token = null; store(TOKEN_KEY, null); clearCache(); S.user = null; closeModal();
   showLogin(msg || '', true);
 }
 function logout() {
   if (!confirm('Đăng xuất khỏi thiết bị này?')) return;
   var t = S.token;
-  S.token = null; store(TOKEN_KEY, null);
+  S.token = null; store(TOKEN_KEY, null); clearCache(); S.user = null;
   if (t) run('api', t, 'logout', {}).catch(function () {});
   try { if (G.ready) window.google.accounts.id.disableAutoSelect(); } catch (e) {}
   showLogin('Đã đăng xuất.');
 }
 
+function applyBoot(res) {
+  S.user = res.user; S.cfg = res.cfg; S.users = res.users; S.customers = res.customers;
+  S.logs = res.logs || S.logs || {};
+  S.lastSync = Date.now();
+  $('brandName').textContent = S.cfg.TenCongTy || 'Solar Sông Lam';
+  $('whoName').textContent = S.user.name;
+  $('whoRole').textContent = S.user.role === 'admin' ? 'Quản trị' : 'Nhân viên';
+  $('tabAdmin').classList.toggle('hidden', S.user.role !== 'admin');
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+  saveCache();
+}
 function startApp() {
-  return call('bootstrap').then(function (res) {
-    S.user = res.user; S.cfg = res.cfg; S.users = res.users; S.customers = res.customers;
-    $('brandName').textContent = S.cfg.TenCongTy || 'Solar Sông Lam';
-    $('whoName').textContent = S.user.name;
-    $('whoRole').textContent = S.user.role === 'admin' ? 'Quản trị' : 'Nhân viên';
-    $('tabAdmin').classList.toggle('hidden', S.user.role !== 'admin');
-    $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+  var cached = loadCache();
+  if (cached) {
+    // Hiện ngay dữ liệu đã lưu trên máy, rồi cập nhật từ máy chủ ở nền
+    applyBoot(cached.data); S.lastSync = 0;
     setTab('today');
+    return syncNow();
+  }
+  return call('bootstrap').then(function (res) {
+    applyBoot(res); setTab('today');
   }).catch(function (e) {
     var m = errMsg(e);
     if (m.indexOf('AUTH_REQUIRED') < 0) showLogin('Không tải được dữ liệu: ' + m, true);
   });
 }
+var syncing = false;
+function syncNow() {
+  if (syncing || !S.token) return Promise.resolve();
+  syncing = true;
+  return call('bootstrap', {}, { silent: true }).then(function (res) {
+    syncing = false;
+    applyBoot(res);
+    refreshViewAfterSync();
+  }, function (e) {
+    syncing = false;
+    var m = errMsg(e);
+    if (m.indexOf('AUTH_REQUIRED') < 0) toast('Chưa cập nhật được dữ liệu mới: ' + m, 'err');
+  });
+}
+function refreshViewAfterSync() {
+  if (!$('modal').classList.contains('hidden') || S.view === 'form') return; // không làm mất dữ liệu đang nhập
+  if (S.view === 'detail' && S.detail) {
+    var ma = S.detail.customer.MaKH;
+    var c = S.customers.filter(function (x) { return x.MaKH === ma; })[0];
+    if (!c) { S.view = null; render(); return; }
+    S.detail = { customer: c, logs: S.logs[ma] || [] };
+    renderDetail(); return;
+  }
+  var y = window.scrollY;
+  if (S.tab === 'list') { renderListItems(); return; }
+  if (S.tab === 'today') { renderToday(); window.scrollTo(0, y); }
+}
+document.addEventListener('visibilitychange', function () {
+  // Quay lại app sau hơn 2 phút: tự cập nhật nền
+  if (document.visibilityState === 'visible' && S.token && S.user && Date.now() - (S.lastSync || 0) > 120000) syncNow();
+});
 
 /* ============================================================
    ĐIỀU HƯỚNG
@@ -562,9 +634,20 @@ function fieldText(k, v) {
   return v;
 }
 function openCustomer(ma) {
-  safe(call('getCustomer', { MaKH: ma }).then(function (res) {
-    S.detail = res; S.view = 'detail'; upsertLocal(res.customer); render(); scrollTop();
-  }));
+  var c = S.customers.filter(function (x) { return x.MaKH === ma; })[0];
+  if (c && S.logs[ma]) {
+    // Có sẵn trên máy: hiện ngay, không phải chờ máy chủ
+    S.detail = { customer: c, logs: S.logs[ma] }; S.view = 'detail'; render(); scrollTop();
+    return;
+  }
+  if (c) { S.detail = { customer: c, logs: null }; S.view = 'detail'; render(); scrollTop(); }
+  var p = call('getCustomer', { MaKH: ma }, { silent: !!c }).then(function (res) {
+    upsertLocal(res.customer); S.logs[ma] = res.logs; saveCache();
+    if (!c || (S.view === 'detail' && S.detail && S.detail.customer.MaKH === ma)) {
+      S.detail = res; S.view = 'detail'; render(); if (!c) scrollTop();
+    }
+  });
+  safe(p);
 }
 function upsertLocal(c) {
   var i = S.customers.findIndex(function (x) { return x.MaKH === c.MaKH; });
@@ -576,7 +659,7 @@ function mapUrl(c) {
   return a ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a) : '';
 }
 function renderDetail() {
-  var c = S.detail.customer, logs = S.detail.logs, admin = S.user.role === 'admin';
+  var c = S.detail.customer, logsLoading = !S.detail.logs, logs = S.detail.logs || [], admin = S.user.role === 'admin';
   var keys = ['MaKH', 'LoaiKH', 'HoTen', 'TenDoanhNghiep', 'MaSoThue', 'ChucVu', 'SoDienThoai', 'Zalo', 'Email', 'DiaChi', 'TinhThanh', 'NguonKhach',
     'TienDienThang', 'SanLuongThang_kWh', 'LoaiDien', 'GioHoatDong', 'LoaiMai', 'DienTichMai_m2', 'CongSuatDuKien_kWp', 'LyDoTuChoi',
     'NgayLienHeTiep', 'NhanVienPhuTrach', 'GhiChu', 'NgayTao', 'NgayCapNhat'];
@@ -584,7 +667,7 @@ function renderDetail() {
   var zalo = digits(c.Zalo || c.SoDienThoai), map = mapUrl(c);
   var tl = logs.map(function (l) {
     var sys = l.HinhThuc === 'Hệ thống';
-    return '<div class="it' + (sys ? ' sys' : '') + '"><div class="meta">' + esc(fmtDate(l.Ngay)) + ' · ' + esc(l.HinhThuc || '') + ' · ' + esc(staffName(l.NguoiGhi)) + '</div>' +
+    return '<div class="it' + (sys ? ' sys' : '') + (l._pending ? ' pending' : '') + '"><div class="meta">' + (l._pending ? '⏳ Đang lưu… · ' : '') + esc(fmtDate(l.Ngay)) + ' · ' + esc(l.HinhThuc || '') + ' · ' + esc(staffName(l.NguoiGhi)) + '</div>' +
       '<div class="body">' + esc(l.NoiDung) + '</div>' +
       (l.KetQua ? '<div class="small"><b>Kết quả:</b> ' + esc(l.KetQua) + '</div>' : '') +
       (l.GiaiDoanSau && !sys ? '<div class="small">➡️ Chuyển sang <span class="badge ' + stageClass(l.GiaiDoanSau) + '">' + esc(l.GiaiDoanSau) + '</span></div>' : '') +
@@ -601,8 +684,8 @@ function renderDetail() {
     '<button class="btn" data-act="edit"><span class="ic">✏️</span>Sửa</button></div></div>' +
     '<button class="btn primary block" style="margin:0 0 10px" data-act="logForm">📝 Ghi chăm sóc / chuyển giai đoạn</button>' +
     '<div class="card"><div class="kv">' + kv + '</div></div>' +
-    '<h3>Lịch sử chăm sóc (' + logs.length + ')</h3>' +
-    (tl ? '<div class="tl">' + tl + '</div>' : '<div class="empty">Chưa có ghi chép nào.</div>') +
+    '<h3>Lịch sử chăm sóc' + (logsLoading ? '' : ' (' + logs.length + ')') + '</h3>' +
+    (logsLoading ? '<div class="empty">Đang tải lịch sử…</div>' : tl ? '<div class="tl">' + tl + '</div>' : '<div class="empty">Chưa có ghi chép nào.</div>') +
     (admin ? '<button class="btn danger block" data-act="delete">🗑️ Xóa khách hàng này</button>' : '');
 }
 
@@ -718,7 +801,7 @@ function saveForm() {
   if (!digits(d.SoDienThoai)) { toast('Vui lòng nhập số điện thoại', 'err'); return; }
   if (!isNew) d.MaKH = S.editing.MaKH;
   safe(call('saveCustomer', d).then(function (res) {
-    upsertLocal(res.customer);
+    upsertLocal(res.customer); S.logs[res.customer.MaKH] = res.logs; saveCache();
     S.detail = res; S.view = 'detail'; S.editing = null;
     toast(isNew ? 'Đã thêm khách hàng ' + res.customer.MaKH : 'Đã lưu thay đổi', 'ok');
     render(); scrollTop();
@@ -756,9 +839,26 @@ function saveLog() {
   };
   if (!d.NoiDung) { toast('Vui lòng nhập nội dung', 'err'); return; }
   if (d.GiaiDoanSau === rejectStage() && !d.LyDoTuChoi) { toast('Vui lòng chọn lý do từ chối', 'err'); return; }
-  safe(call('addLog', d).then(function (res) {
-    upsertLocal(res.customer); S.detail = res; closeModal(); render(); toast('Đã lưu ghi chép', 'ok');
-  }));
+  // Hiện ngay trên màn hình, gửi lên máy chủ ở nền; nếu lỗi thì hoàn tác
+  var ma = c.MaKH;
+  var prevC = JSON.parse(JSON.stringify(c)), prevLogs = (S.logs[ma] || S.detail.logs || []).slice();
+  var now = new Date(), nowStr = todayStr(now) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+  var temp = { MaCS: '', MaKH: ma, Ngay: nowStr, HinhThuc: d.HinhThuc, NoiDung: d.NoiDung, KetQua: d.KetQua,
+    GiaiDoanSau: d.GiaiDoanSau !== c.GiaiDoan ? d.GiaiDoanSau : '', NgayHenTiep: d.NgayHenTiep, NguoiGhi: S.user.email, _pending: true };
+  var newC = Object.assign({}, c, { GiaiDoan: d.GiaiDoanSau, LyDoTuChoi: d.GiaiDoanSau === rejectStage() ? d.LyDoTuChoi : '',
+    NgayLienHeTiep: d.NgayHenTiep, NgayCapNhat: nowStr });
+  upsertLocal(newC); S.logs[ma] = [temp].concat(prevLogs);
+  S.detail = { customer: newC, logs: S.logs[ma] }; closeModal(); render();
+  call('addLog', d, { silent: true }).then(function (res) {
+    upsertLocal(res.customer); S.logs[ma] = res.logs; saveCache();
+    if (S.view === 'detail' && S.detail && S.detail.customer.MaKH === ma) { S.detail = res; renderDetail(); }
+    toast('Đã lưu ghi chép', 'ok');
+  }, function (e) {
+    upsertLocal(prevC); S.logs[ma] = prevLogs;
+    if (S.view === 'detail' && S.detail && S.detail.customer.MaKH === ma) { S.detail = { customer: prevC, logs: prevLogs }; renderDetail(); }
+    var m = errMsg(e);
+    if (m.indexOf('AUTH_REQUIRED') < 0) toast('Chưa lưu được ghi chép: ' + m, 'err');
+  });
 }
 
 /* ============================================================
@@ -802,7 +902,7 @@ function saveUser() {
   var d = { Email: $('u_Email').value.trim().toLowerCase(), HoTen: $('u_HoTen').value.trim(), VaiTro: $('u_VaiTro').value, TrangThai: $('u_TrangThai').value };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.Email)) { toast('Email không hợp lệ', 'err'); return; }
   safe(call('saveUser', d).then(function (res) {
-    S.allUsers = res.users; S.users = res.active; closeModal(); drawUsers(); toast('Đã lưu người dùng', 'ok');
+    S.allUsers = res.users; S.users = res.active; saveCache(); closeModal(); drawUsers(); toast('Đã lưu người dùng', 'ok');
   }));
 }
 
@@ -829,7 +929,7 @@ var ACTIONS = {
     var c = S.detail.customer;
     if (!confirm('Xóa khách hàng "' + custName(c) + '"? (Dữ liệu vẫn còn trong Google Sheet, cột DaXoa = TRUE)')) return;
     safe(call('deleteCustomer', { MaKH: c.MaKH }).then(function () {
-      S.customers = S.customers.filter(function (x) { return x.MaKH !== c.MaKH; });
+      S.customers = S.customers.filter(function (x) { return x.MaKH !== c.MaKH; }); delete S.logs[c.MaKH]; saveCache();
       S.view = null; render(); toast('Đã xóa', 'ok');
     }));
   },
@@ -860,19 +960,21 @@ $('loginCode').addEventListener('input', function () { if (digits(this.value).le
     return;
   }
   S.token = load(TOKEN_KEY);
-  if (!S.token) { $('login').classList.remove('hidden'); setLoginMsg('Đang tải...'); }
-  run('publicInfo').then(function (p) {
-    if (p && p.company) { $('loginCompany').textContent = p.company; document.title = p.company + ' – Quản lý khách hàng'; }
-    var hasGoogle = !!(p && p.googleClientId) && !IN_GAS;
-    if (hasGoogle) setupGoogle(p.googleClientId);
-    if (!S.token) {
-      if (hasGoogle) setTimeout(function () { if (!G.ready && !S.token) showLogin(''); }, 5000);
-      else showLogin('');
-    }
-  }, function (e) {
-    if (!S.token) showLogin('Không kết nối được máy chủ: ' + errMsg(e), true);
-  });
+  var company = load('sunCRM_company');
+  if (company) document.title = company + ' – Quản lý khách hàng';
+  // Nút Google: lấy Client ID từ config.js để hiện ngay, không phải chờ máy chủ
+  var cid = String((window.APP_CONFIG || {}).GOOGLE_CLIENT_ID || '').trim();
+  if (cid) setupGoogle(cid);
   if (S.token) startApp();
+  else if (cid || IN_GAS) showLogin('');
+  else { $('login').classList.remove('hidden'); setLoginMsg('Đang tải...'); }
+  run('publicInfo').then(function (p) {
+    if (p && p.company) { store('sunCRM_company', p.company); document.title = p.company + ' – Quản lý khách hàng'; }
+    if (p && p.googleClientId && !G.clientId) setupGoogle(p.googleClientId);
+    if (!S.token && !G.clientId && $('loginMsg').textContent === 'Đang tải...') showLogin('');
+  }, function (e) {
+    if (!S.token && $('loginMsg').textContent === 'Đang tải...') showLogin('Không kết nối được máy chủ: ' + errMsg(e), true);
+  });
 })();
 </script>
 </body>
