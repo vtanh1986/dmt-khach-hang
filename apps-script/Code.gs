@@ -15,7 +15,8 @@ const SHEET = {
   USERS: 'NguoiDung',
   CUSTOMERS: 'KhachHang',
   LOGS: 'ChamSoc',
-  CONFIG: 'CauHinh'
+  CONFIG: 'CauHinh',
+  FILES: 'TepDinhKem'
 };
 
 const HEADERS = {
@@ -27,9 +28,10 @@ const HEADERS = {
     'LoaiMai', 'DienTichMai_m2', 'CongSuatDuKien_kWp',
     'GiaiDoan', 'LyDoTuChoi', 'NhanVienPhuTrach', 'NgayLienHeTiep', 'GhiChu',
     'NgayTao', 'NguoiTao', 'NgayCapNhat', 'DaXoa',
-    'DaTiepNhan', 'NgayGiao', 'NguoiGiao', 'CapNhatMs'
+    'DaTiepNhan', 'NgayGiao', 'NguoiGiao', 'CapNhatMs', 'SoAnh', 'SoPDF', 'TepCapNhat'
   ],
   ChamSoc: ['MaCS', 'MaKH', 'Ngay', 'HinhThuc', 'NoiDung', 'KetQua', 'GiaiDoanSau', 'NgayHenTiep', 'NguoiGhi'],
+  TepDinhKem: ['MaTep', 'MaKH', 'Loai', 'Nhom', 'TenFile', 'MimeType', 'KichThuoc', 'FileId', 'ThumbId', 'NgayTai', 'NguoiTai'],
   CauHinh: ['Khoa', 'GiaTri', 'MoTa']
 };
 
@@ -61,7 +63,9 @@ const DEFAULT_CONFIG = [
   ['LoaiDien', 'Sinh hoạt 1 pha;Sinh hoạt 3 pha;Kinh doanh;Sản xuất', 'Loại hình sử dụng điện'],
   ['HinhThuc', 'Gọi điện;Nhắn Zalo;Gặp trực tiếp;Khảo sát mái;Gửi báo giá;Khác', 'Hình thức chăm sóc'],
   ['LyDoTuChoi', 'Giá cao;Chưa đủ tài chính;Mái không phù hợp;Đã lắp bên khác;Chưa có nhu cầu;Không liên lạc được;Khác', 'Lý do khách từ chối'],
-  ['SoNgayDangNhap', '30', 'Số ngày giữ đăng nhập trên mỗi thiết bị']
+  ['SoNgayDangNhap', '30', 'Số ngày giữ đăng nhập trên mỗi thiết bị'],
+  ['NhomAnh', 'Mái nhà / mặt bằng;Hóa đơn tiền điện;Công tơ / tủ điện;Nghiệm thu / bàn giao;Khác', 'Loại ảnh của khách hàng'],
+  ['NhomPDF', 'Báo giá;Hợp đồng;Khác', 'Loại tài liệu PDF của khách hàng']
 ];
 
 // Client ID Google (OAuth "Web application") dùng cho nút "Đăng nhập bằng Google".
@@ -318,7 +322,7 @@ function userInfo_(u) {
 // ============================================================
 // Các thao tác làm thay đổi dữ liệu → tăng "phiên bản dữ liệu" để máy khác biết mà cập nhật ngay.
 // FULL: thay đổi kiểu "cả bảng" (gộp khách, sửa người dùng) → máy khác tải lại toàn bộ thay vì chỉ phần thay đổi.
-const WRITE_ACTIONS = ['saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser'];
+const WRITE_ACTIONS = ['saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser', 'uploadFile', 'deleteFile'];
 const FULL_ACTIONS = ['mergeCustomers', 'saveUser'];
 
 function api(token, action, data) {
@@ -409,6 +413,10 @@ function apiRun_(user, token, action, data) {
     case 'listDupPairs': requireAdmin_(user); return listDupPairs_();
     case 'ignoreDup': requireAdmin_(user); return ignoreDup_(data.a, data.b);
     case 'mergeCustomers': requireAdmin_(user); return mergeCustomers_(user, data.keep, data.remove);
+    case 'listFiles': return listFiles_(user, data.MaKH);
+    case 'uploadFile': return uploadFile_(user, data);
+    case 'deleteFile': return deleteFile_(user, data.MaTep);
+    case 'getFile': return getFile_(user, data.MaTep);
     case 'logout':
       PropertiesService.getScriptProperties().deleteProperty('S_' + sha256_(token));
       return { ok: true };
@@ -625,7 +633,8 @@ function deleteCustomer_(user, ma) {
   try {
     ensureCols_(SHEET.CUSTOMERS);
     const rec = findCustomerFast_(ma);
-    updateCells_(SHEET.CUSTOMERS, rec._row, { DaXoa: true, NgayCapNhat: nowStr_(), CapNhatMs: Date.now() }, rec);
+    updateCells_(SHEET.CUSTOMERS, rec._row, { DaXoa: true, NgayCapNhat: nowStr_(), CapNhatMs: Date.now(), SoAnh: 0, SoPDF: 0 }, rec);
+    removeAllFiles_(ma); // ảnh + PDF của khách vào Thùng rác Drive (tự xóa hẳn sau 30 ngày)
     return { ok: true };
   } finally {
     lock.releaseLock();
@@ -921,7 +930,7 @@ function getConfig_() {
       cachePut_(CACHE_CFG, map, 300);
     } catch (e) { /* chưa setup: dùng mặc định */ }
   }
-  const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi'];
+  const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi', 'NhomAnh', 'NhomPDF'];
   const cfg = {};
   Object.keys(map).forEach(function (k) {
     cfg[k] = lists.indexOf(k) >= 0
@@ -1133,6 +1142,7 @@ function mergeCustomers_(admin, keep, remove) {
     const note = 'Gộp từ ' + r.MaKH + ' (' + (r.TenDoanhNghiep || r.HoTen) + phoneNote + ') ngày ' + now.slice(0, 10);
     upd.GhiChu = [k.GhiChu, r.GhiChu, note].filter(function (x) { return x; }).join('\n');
     upd.NgayCapNhat = now;
+    Object.assign(upd, moveFiles_(r, k)); // chuyển ảnh/PDF sang khách được giữ
     updateCells_(SHEET.CUSTOMERS, k._row, upd);
 
     // Chuyển toàn bộ lịch sử chăm sóc sang khách được giữ (1 lệnh thay thế trên cột MaKH)
@@ -1154,4 +1164,245 @@ function escHtml_(s) {
   return String(s).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
   });
+}
+
+
+// ============================================================
+//  ẢNH & TÀI LIỆU PDF CỦA KHÁCH (lưu trên Google Drive của chủ script)
+//  Mỗi khách: tối đa 5 ảnh + 1 file PDF. Thay / xóa → file cũ vào Thùng rác Drive (30 ngày sau Google tự xóa hẳn).
+// ============================================================
+const MAX_IMG = 5;
+const MAX_PDF = 1;
+const IMG_MAX_BYTES = 5 * 1024 * 1024;
+const PDF_MAX_BYTES = 10 * 1024 * 1024;
+const THUMB_MAX_BYTES = 300 * 1024;
+const FILES_ROOT_NAME = 'Solar Sông Lam – Tệp khách hàng';
+
+/** Chạy 1 lần trong trình soạn Apps Script để cấp quyền Google Drive và tạo sheet/thư mục. */
+function setupFiles() {
+  ensureFilesSheet_();
+  ensureCols_(SHEET.CUSTOMERS);
+  const root = filesRoot_();
+  Logger.log('Thư mục lưu ảnh/PDF: ' + root.getUrl());
+}
+
+function ensureFilesSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(SHEET.FILES);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET.FILES);
+    sh.getRange(1, 1, 1, HEADERS.TepDinhKem.length).setValues([HEADERS.TepDinhKem]).setFontWeight('bold').setBackground('#fde68a');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function filesRoot_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('FILES_ROOT');
+  if (id) {
+    try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* tạo lại */ }
+  }
+  const root = DriveApp.createFolder(FILES_ROOT_NAME);
+  props.setProperty('FILES_ROOT', root.getId());
+  return root;
+}
+
+/** Thư mục riêng của khách, ví dụ "KH00012 – Nguyễn Văn Hùng" */
+function custFolder_(rec, create) {
+  const props = PropertiesService.getScriptProperties();
+  const key = 'FD_' + rec.MaKH;
+  const id = props.getProperty(key);
+  if (id) {
+    try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* tạo lại */ }
+  }
+  if (!create) return null;
+  const name = (rec.MaKH + ' – ' + (rec.TenDoanhNghiep || rec.HoTen || '')).replace(/[\\/:*?"<>|]/g, ' ').slice(0, 120);
+  const f = filesRoot_().createFolder(name);
+  props.setProperty(key, f.getId());
+  return f;
+}
+
+function filesOf_(ma) {
+  ensureFilesSheet_();
+  return readTable_(SHEET.FILES).filter(function (f) { return f.MaKH === ma; });
+}
+
+function fileMeta_(f) {
+  return { MaTep: f.MaTep, MaKH: f.MaKH, Loai: f.Loai, Nhom: f.Nhom, TenFile: f.TenFile, MimeType: f.MimeType,
+    KichThuoc: Number(f.KichThuoc) || 0, NgayTai: f.NgayTai, NguoiTai: f.NguoiTai };
+}
+
+function thumbOf_(f) {
+  if (f.Loai !== 'img') return '';
+  try {
+    const b = DriveApp.getFileById(f.ThumbId || f.FileId).getBlob();
+    return 'data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(b.getBytes());
+  } catch (e) { return ''; }
+}
+
+function trashDrive_(id) {
+  if (!id) return;
+  try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* đã xóa / không còn */ }
+}
+
+/** Cập nhật số ảnh/PDF trên dòng khách (giữ nguyên các ô khác). Gọi khi đang giữ khóa. */
+function touchFileCounts_(ma, files) {
+  const rec = findCustomerFast_(ma);
+  const upd = {
+    SoAnh: files.filter(function (f) { return f.Loai === 'img'; }).length,
+    SoPDF: files.filter(function (f) { return f.Loai === 'pdf'; }).length,
+    TepCapNhat: Date.now(), CapNhatMs: Date.now()
+  };
+  updateCells_(SHEET.CUSTOMERS, rec._row, upd, rec);
+  return pub_(Object.assign({}, rec, upd));
+}
+
+function deleteFileRows_(rows) {
+  const sh = sheet_(SHEET.FILES);
+  rows.map(function (f) { return f._row; }).sort(function (a, b) { return b - a; })
+    .forEach(function (r) { sh.deleteRow(r); });
+}
+
+function listFiles_(user, ma) {
+  const rec = findCustomerFast_(ma);
+  checkOwn_(user, rec);
+  const files = filesOf_(ma).map(function (f) { const m = fileMeta_(f); m.thumb = thumbOf_(f); return m; });
+  return { files: files, stamp: rec.TepCapNhat || '' };
+}
+
+function uploadFile_(user, d) {
+  ensureCols_(SHEET.CUSTOMERS);
+  const cfg = getConfig_();
+  const rec0 = findCustomerFast_(d.MaKH);
+  checkOwn_(user, rec0);
+  const loai = d.Loai === 'pdf' ? 'pdf' : d.Loai === 'img' ? 'img' : '';
+  if (!loai) throw new Error('Chỉ nhận ảnh hoặc file PDF.');
+  const groups = (loai === 'img' ? cfg.NhomAnh : cfg.NhomPDF) || [];
+  const nhom = groups.indexOf(d.Nhom) >= 0 ? d.Nhom : (groups[groups.length - 1] || 'Khác');
+  let bytes;
+  try { bytes = Utilities.base64Decode(String(d.data || '')); } catch (e) { throw new Error('Dữ liệu file bị lỗi, vui lòng chọn lại.'); }
+  if (!bytes || !bytes.length) throw new Error('File trống.');
+  if (loai === 'img' && bytes.length > IMG_MAX_BYTES) throw new Error('Ảnh quá lớn (tối đa 5 MB).');
+  if (loai === 'pdf') {
+    if (bytes.length > PDF_MAX_BYTES) throw new Error('File PDF quá lớn (tối đa 10 MB).');
+    if (!(bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70)) throw new Error('File không phải PDF.');
+  }
+  // Kiểm tra sớm giới hạn số ảnh (kiểm tra lại khi ghi)
+  const before = filesOf_(rec0.MaKH);
+  const replaceRow = d.replace ? before.filter(function (f) { return f.MaTep === d.replace; })[0] : null;
+  if (loai === 'img' && !replaceRow && before.filter(function (f) { return f.Loai === 'img'; }).length >= MAX_IMG) {
+    throw new Error('Mỗi khách tối đa ' + MAX_IMG + ' ảnh. Hãy xóa hoặc thay ảnh cũ.');
+  }
+
+  let folder;
+  let lock = getLock_();
+  try { folder = custFolder_(rec0, true); } finally { lock.releaseLock(); }
+
+  const stamp = Utilities.formatDate(new Date(), tz_(), 'yyyyMMdd_HHmmss');
+  const base = (nhom + ' ' + stamp).replace(/[\\/:*?"<>|]/g, ' ');
+  const mime = loai === 'pdf' ? 'application/pdf' : 'image/jpeg';
+  const name = loai === 'pdf' ? base + '.pdf' : base + '.jpg';
+  const file = folder.createFile(Utilities.newBlob(bytes, mime, name));
+  let thumbFile = null;
+  if (loai === 'img' && d.thumb) {
+    try {
+      const tb = Utilities.base64Decode(String(d.thumb));
+      if (tb.length <= THUMB_MAX_BYTES) thumbFile = folder.createFile(Utilities.newBlob(tb, 'image/jpeg', 'nho_' + name));
+    } catch (e) { thumbFile = null; }
+  }
+
+  let removed = [], customer, row;
+  lock = getLock_();
+  try {
+    const files = filesOf_(rec0.MaKH);
+    // PDF: mỗi khách 1 file → tải file mới thì file cũ bị thay. Ảnh: thay đúng ảnh được chọn.
+    removed = loai === 'pdf' ? files.filter(function (f) { return f.Loai === 'pdf'; })
+      : files.filter(function (f) { return d.replace && f.MaTep === d.replace; });
+    const left = files.filter(function (f) { return removed.indexOf(f) < 0; });
+    if (loai === 'img' && left.filter(function (f) { return f.Loai === 'img'; }).length >= MAX_IMG) {
+      file.setTrashed(true); if (thumbFile) thumbFile.setTrashed(true);
+      throw new Error('Mỗi khách tối đa ' + MAX_IMG + ' ảnh. Hãy xóa hoặc thay ảnh cũ.');
+    }
+    row = {
+      MaTep: nextId_('TEP', 6), MaKH: rec0.MaKH, Loai: loai, Nhom: nhom,
+      TenFile: String(d.TenFile || name).slice(0, 200), MimeType: mime, KichThuoc: bytes.length,
+      FileId: file.getId(), ThumbId: thumbFile ? thumbFile.getId() : '', NgayTai: nowStr_(), NguoiTai: user.email
+    };
+    const sh = sheet_(SHEET.FILES);
+    const headers = headerRow_(sh);
+    deleteFileRows_(removed);
+    sh.appendRow(headers.map(function (h) { return toCell_(h, row[h]); }));
+    customer = touchFileCounts_(rec0.MaKH, left.concat([row]));
+  } finally {
+    lock.releaseLock();
+  }
+  removed.forEach(function (f) { trashDrive_(f.FileId); trashDrive_(f.ThumbId); });
+  const meta = fileMeta_(row);
+  meta.thumb = loai === 'img' && d.thumb ? 'data:image/jpeg;base64,' + d.thumb : '';
+  return { file: meta, removed: removed.map(function (f) { return f.MaTep; }), customer: customer };
+}
+
+function findFileRow_(maTep) {
+  ensureFilesSheet_();
+  const f = readTable_(SHEET.FILES).filter(function (x) { return x.MaTep === maTep; })[0];
+  if (!f) throw new Error('Không tìm thấy file (có thể đã bị xóa).');
+  return f;
+}
+
+function deleteFile_(user, maTep) {
+  const f0 = findFileRow_(maTep);
+  checkOwn_(user, findCustomerFast_(f0.MaKH));
+  let customer;
+  const lock = getLock_();
+  try {
+    const f = findFileRow_(maTep);
+    deleteFileRows_([f]);
+    customer = touchFileCounts_(f.MaKH, filesOf_(f.MaKH));
+  } finally {
+    lock.releaseLock();
+  }
+  trashDrive_(f0.FileId); trashDrive_(f0.ThumbId);
+  return { ok: true, customer: customer };
+}
+
+function getFile_(user, maTep) {
+  const f = findFileRow_(maTep);
+  checkOwn_(user, findCustomerFast_(f.MaKH));
+  const b = DriveApp.getFileById(f.FileId).getBlob();
+  return { name: f.TenFile, mime: f.MimeType || b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
+}
+
+/** Xóa khách: cả thư mục của khách vào Thùng rác Drive, bỏ các dòng trong sheet. Gọi khi đang giữ khóa. */
+function removeAllFiles_(ma) {
+  if (!SpreadsheetApp.getActive().getSheetByName(SHEET.FILES)) return;
+  const files = filesOf_(ma);
+  deleteFileRows_(files);
+  const id = PropertiesService.getScriptProperties().getProperty('FD_' + ma);
+  if (id) { try { DriveApp.getFolderById(id).setTrashed(true); } catch (e) { /* bỏ qua */ } }
+  files.forEach(function (f) { trashDrive_(f.FileId); trashDrive_(f.ThumbId); });
+}
+
+/** Gộp khách: chuyển ảnh/PDF của khách bị gộp sang khách được giữ. Trả về số lượng mới cho khách giữ. */
+function moveFiles_(r, k) {
+  if (!SpreadsheetApp.getActive().getSheetByName(SHEET.FILES)) return {};
+  const rf = filesOf_(r.MaKH);
+  if (!rf.length) return {};
+  const sh = sheet_(SHEET.FILES);
+  const col = headerRow_(sh).indexOf('MaKH') + 1;
+  const folder = custFolder_(k, true);
+  rf.forEach(function (f) {
+    sh.getRange(f._row, col).setValue(k.MaKH);
+    [f.FileId, f.ThumbId].forEach(function (id) {
+      if (id) { try { DriveApp.getFileById(id).moveTo(folder); } catch (e) { /* bỏ qua */ } }
+    });
+  });
+  const old = custFolder_(r, false);
+  if (old) { try { old.setTrashed(true); } catch (e) { /* bỏ qua */ } }
+  const all = filesOf_(k.MaKH);
+  return {
+    SoAnh: all.filter(function (f) { return f.Loai === 'img'; }).length,
+    SoPDF: all.filter(function (f) { return f.Loai === 'pdf'; }).length,
+    TepCapNhat: Date.now(), CapNhatMs: Date.now()
+  };
 }
