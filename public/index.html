@@ -1092,23 +1092,10 @@ function uploadPdf(ma, file, nhom, replaceId) {
   rd.onerror = function () { toast('Không đọc được file', 'err'); };
   rd.readAsDataURL(file);
 }
-// Gửi file có báo % tải lên (XHR); bản thử nghiệm dùng call()
+// Gửi file. Lưu ý: không dùng XHR có theo dõi % tải lên — trình duyệt sẽ gửi yêu cầu "preflight" (OPTIONS)
+// mà Apps Script không hỗ trợ → báo lỗi kết nối. Dùng fetch thường (như các lệnh khác) là chắc chắn chạy.
 function postWithProgress(action, data, onPct) {
-  var url = apiUrl();
-  if (IN_GAS || url.indexOf('mock://') === 0) return call(action, data, { silent: true });
-  return new Promise(function (resolve, reject) {
-    var x = new XMLHttpRequest();
-    x.open('POST', url);
-    x.setRequestHeader('Content-Type', 'text/plain;charset=utf-8');
-    x.upload.onprogress = function (ev) { if (ev.lengthComputable) onPct(Math.min(99, Math.round(ev.loaded / ev.total * 100))); };
-    x.onload = function () {
-      var j; try { j = JSON.parse(x.responseText); } catch (e) { reject(new Error('Máy chủ trả về dữ liệu không hợp lệ.')); return; }
-      if (!j.ok) { reject(new Error(j.error || 'Có lỗi xảy ra')); return; }
-      noteVer(j.data); resolve(j.data);
-    };
-    x.onerror = function () { reject(new Error('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.')); };
-    x.send(JSON.stringify({ fn: 'api', args: [S.token, action, data] }));
-  });
+  return call(action, data, { silent: true });
 }
 function sendFile(ma, tmpId, data, old) {
   return postWithProgress('uploadFile', data, function (p) { setUpPct(ma, tmpId, p); }).then(function (res) {
