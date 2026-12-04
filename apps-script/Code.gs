@@ -28,7 +28,7 @@ const HEADERS = {
     'LoaiMai', 'DienTichMai_m2', 'CongSuatDuKien_kWp',
     'GiaiDoan', 'LyDoTuChoi', 'NhanVienPhuTrach', 'NgayLienHeTiep', 'GhiChu',
     'NgayTao', 'NguoiTao', 'NgayCapNhat', 'DaXoa',
-    'DaTiepNhan', 'NgayGiao', 'NguoiGiao', 'CapNhatMs', 'SoAnh', 'SoPDF', 'TepCapNhat'
+    'DaTiepNhan', 'NgayGiao', 'NguoiGiao', 'CapNhatMs', 'SoAnh', 'SoPDF', 'TepCapNhat', 'NgayChot'
   ],
   ChamSoc: ['MaCS', 'MaKH', 'Ngay', 'HinhThuc', 'NoiDung', 'KetQua', 'GiaiDoanSau', 'NgayHenTiep', 'NguoiGhi'],
   TepDinhKem: ['MaTep', 'MaKH', 'Loai', 'Nhom', 'TenFile', 'MimeType', 'KichThuoc', 'FileId', 'ThumbId', 'NgayTai', 'NguoiTai'],
@@ -42,7 +42,7 @@ const STATUS_LOCKED = 'Khóa';
 const TYPE_HOME = 'Hộ gia đình';
 const TYPE_BIZ = 'Doanh nghiệp / Nhà xưởng';
 
-const DATE_ONLY_COLS = ['NgayLienHeTiep', 'NgayHenTiep'];
+const DATE_ONLY_COLS = ['NgayLienHeTiep', 'NgayHenTiep', 'NgayChot'];
 const TEXT_COLS = ['SoDienThoai', 'Zalo', 'MaSoThue'];
 const NUM_COLS = ['ViDo', 'KinhDo', 'TienDienThang', 'SanLuongThang_kWh', 'DienTichMai_m2', 'CongSuatDuKien_kWp'];
 const CUSTOMER_EDITABLE = [
@@ -585,6 +585,7 @@ function saveCustomer_(user, d) {
     }
     merged.NgayCapNhat = now;
     merged.CapNhatMs = Date.now();
+    Object.assign(merged, chotUpd_(cfg, isNew ? '' : rec.GiaiDoan, merged.GiaiDoan, rec.NgayChot));
     // Khách được giao cho người khác (tạo mới hoặc chuyển phụ trách) → đánh dấu "khách mới" cho người đó
     const assignedNow = isNew || normEmail_(rec.NhanVienPhuTrach) !== merged.NhanVienPhuTrach;
     if (assignedNow) {
@@ -643,6 +644,15 @@ function deleteCustomer_(user, ma) {
 }
 
 // ---------- GHI NHẬT KÝ CHĂM SÓC ----------
+/** Ngày chốt: ghi ngày khi khách vào nhóm "đã chốt"; rời nhóm (vd chuyển Từ chối) thì xóa. */
+function chotUpd_(cfg, oldStage, newStage, oldNgayChot) {
+  const won = cfg.GiaiDoanThanhCong || [];
+  const was = won.indexOf(oldStage) >= 0, is = won.indexOf(newStage) >= 0;
+  if (is && !was) return { NgayChot: Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd') };
+  if (!is && (was || oldNgayChot)) return { NgayChot: '' };
+  return {};
+}
+
 function addLog_(user, d) {
   const cfg = getConfig_();
   const lock = getLock_();
@@ -672,6 +682,7 @@ function addLog_(user, d) {
     });
 
     const upd = { GiaiDoan: newStage, LyDoTuChoi: lyDo, NgayLienHeTiep: nextDate, NgayCapNhat: nowStr_(), CapNhatMs: Date.now() };
+    Object.assign(upd, chotUpd_(cfg, rec.GiaiDoan, newStage, rec.NgayChot));
     if (isNotAccepted_(rec) && normEmail_(rec.NhanVienPhuTrach) === user.email) upd.DaTiepNhan = true;
     updateCells_(SHEET.CUSTOMERS, rec._row, upd, rec);
     const customer = pub_(Object.assign({}, rec, upd));

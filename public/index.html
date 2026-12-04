@@ -182,6 +182,31 @@
   #locMap{height:300px;border-radius:10px;border:1px solid var(--line);margin-top:8px;z-index:0}
   #locStatus{min-height:18px;margin-top:6px}
   .loc-paste{display:flex;gap:6px} .loc-paste input{flex:1;min-width:0}
+  /* Báo cáo */
+  .rpt-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .rpt-filter select,.rpt-filter input{width:auto;min-width:0;flex:0 1 auto}
+  .rpt-filter .rng{font-size:13px;color:var(--muted)}
+  .rkpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+  .rkpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .rkpi b{display:block;font-size:22px;line-height:1.2;color:#1f2937} .rkpi span{font-size:12px;color:var(--muted)}
+  .rgrid{display:grid;grid-template-columns:1fr;gap:12px}
+  .rcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+  .rcard h3{margin:0;font-size:15px} .rcard .sub{font-size:12px;color:var(--muted);margin:2px 0 8px}
+  .rcard .rhd{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+  .rcard .tbtn{font-size:12px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:8px;padding:3px 8px;cursor:pointer;white-space:nowrap}
+  .rcanvas{position:relative;width:100%}
+  .rtable{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+  .rtable th,.rtable td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  .rtable th:first-child,.rtable td:first-child{text-align:left;white-space:normal}
+  .rtable th{color:var(--muted);font-weight:600;font-size:12px}
+  .rtable tr[data-act]{cursor:pointer} .rtable tr[data-act]:hover td{background:#f8fafc}
+  .rsplit{display:flex;height:28px;border-radius:6px;overflow:hidden;gap:2px;margin:6px 0 4px}
+  .rsplit div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;min-width:0;white-space:nowrap;overflow:hidden}
+  .rlegend{display:flex;gap:14px;font-size:12px;color:var(--muted);flex-wrap:wrap;margin-bottom:8px}
+  .rlegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .rnote{font-size:12px;color:var(--muted);margin-top:12px}
+  @media (min-width:700px){ .rkpis{grid-template-columns:repeat(6,minmax(0,1fr))} }
+  @media (min-width:1100px){ .rgrid{grid-template-columns:1fr 1fr} .rcard.wide{grid-column:1/-1} }
   .detail-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
   .detail-top .back{margin-bottom:0}
   .navbar{display:flex;align-items:center;gap:6px}
@@ -389,6 +414,7 @@
     <button data-act="tab" data-tab="list"><span class="ic">👥</span>Khách hàng</button>
     <button data-act="tab" data-tab="new" class="add"><span class="ic">+</span>Thêm</button>
     <button data-act="tab" data-tab="map"><span class="ic">🗺️</span>Bản đồ</button>
+    <button data-act="tab" data-tab="report"><span class="ic">📊</span>Báo cáo</button>
     <button data-act="tab" data-tab="admin" id="tabAdmin" class="hidden"><span class="ic">⚙️</span>Quản trị</button>
   </div></nav>
 </div>
@@ -717,6 +743,7 @@ function refreshViewAfterSync() {
   var y = window.scrollY;
   if (S.tab === 'list') { renderListItems(); return; }
   if (S.tab === 'map') { drawMarkers(false); return; }
+  if (S.tab === 'report') { renderReport(); window.scrollTo(0, y); return; }
   if (S.tab === 'today') { renderToday(); window.scrollTo(0, y); }
 }
 // Đang mở app: cứ ~10 giây hỏi máy chủ "có gì mới không" (rất nhẹ); có thay đổi mới tải dữ liệu
@@ -777,6 +804,7 @@ function render() {
   if (S.tab === 'list') return renderList();
   if (S.tab === 'admin') return renderAdmin();
   if (S.tab === 'map') return renderMap();
+  if (S.tab === 'report') return renderReport();
 }
 function scrollTop() { window.scrollTo(0, 0); }
 
@@ -811,6 +839,229 @@ function todayLabel() {
 }
 function updateWhoDate() { var el = $('whoDate'); if (el) el.textContent = todayLabel(); }
 setInterval(updateWhoDate, 60000);
+/* ============================================================
+   BÁO CÁO: tính ngay trên máy từ dữ liệu đã có; thư viện biểu đồ chỉ tải khi mở tab
+   ============================================================ */
+var CHARTJS = 'https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js';
+var RPT = { charts: [], loading: null, tables: {} };
+var C_BLUE = '#257de0', C_ORANGE = '#f47230', C_GRAY = '#9ca3af', C_GRID = '#eef0f3', C_TICK = '#6b7280';
+S.rpt = { period: 'month', from: '', to: '', staff: '' };
+function ensureChart() {
+  if (window.Chart) return Promise.resolve();
+  if (!RPT.loading) { RPT.loading = loadJs(CHARTJS); RPT.loading.catch(function () { RPT.loading = null; }); }
+  return RPT.loading;
+}
+function ymd(d) { return todayStr(d); }
+function rptRange() {
+  var r = S.rpt, n = new Date(), y = n.getFullYear(), m = n.getMonth();
+  if (r.period === 'lastmonth') return [ymd(new Date(y, m - 1, 1)), ymd(new Date(y, m, 0))];
+  if (r.period === 'quarter') return [ymd(new Date(y, Math.floor(m / 3) * 3, 1)), ymd(n)];
+  if (r.period === 'year') return [ymd(new Date(y, 0, 1)), ymd(n)];
+  if (r.period === 'custom') {
+    var f = r.from || ymd(new Date(y, m, 1)), t = r.to || ymd(n);
+    return f <= t ? [f, t] : [t, f];
+  }
+  return [ymd(new Date(y, m, 1)), ymd(n)];
+}
+function d10(v) { return String(v || '').slice(0, 10); }
+function inR(v, r) { v = d10(v); return !!v && v >= r[0] && v <= r[1]; }
+// Ngày chốt: cột NgayChot (máy chủ tự ghi); khách chốt từ trước → lấy từ lịch sử chăm sóc
+function chotDate(c) {
+  if (!isWon(c.GiaiDoan)) return '';
+  if (c.NgayChot) return d10(c.NgayChot);
+  var best = '';
+  (S.logs[c.MaKH] || []).forEach(function (l) { if (isWon(l.GiaiDoanSau) && (!best || d10(l.Ngay) < best)) best = d10(l.Ngay); });
+  return best || d10(c.NgayCapNhat) || d10(c.NgayTao);
+}
+function rptCustomers() {
+  var st = S.user.role === 'admin' ? S.rpt.staff : '';
+  return S.customers.filter(function (c) { return !/^TMP/.test(c.MaKH) && (!st || String(c.NhanVienPhuTrach).toLowerCase() === st); });
+}
+function rptCard(id, title, sub, height, wide, extra) {
+  return '<div class="rcard' + (wide ? ' wide' : '') + '"><div class="rhd"><div><h3>' + title + '</h3><div class="sub">' + sub + '</div></div>' +
+    '<button class="tbtn" data-act="rptTable" data-id="' + id + '">Bảng số liệu</button></div>' + (extra || '') +
+    '<div class="rcanvas" style="height:' + height + 'px"><canvas id="ch_' + id + '"></canvas></div><div id="tb_' + id + '" class="hidden"></div></div>';
+}
+function fmtNum(n) { return (Math.round(n * 10) / 10).toLocaleString('vi-VN'); }
+function renderReport() {
+  var admin = S.user.role === 'admin', r = rptRange(), list = rptCustomers(), t = todayStr();
+  var ids = {}; list.forEach(function (c) { ids[c.MaKH] = 1; });
+  var newIn = list.filter(function (c) { return inR(c.NgayTao, r); });
+  var wonIn = list.filter(function (c) { return inR(chotDate(c), r); });
+  var newWon = newIn.filter(function (c) { return isWon(c.GiaiDoan); }).length;
+  var kwp = wonIn.reduce(function (a, c) { return a + (Number(c.CongSuatDuKien_kWp) || 0); }, 0);
+  var careIn = 0; Object.keys(S.logs).forEach(function (ma) {
+    if (!ids[ma]) return;
+    (S.logs[ma] || []).forEach(function (l) { if (l.HinhThuc !== 'Hệ thống' && !l._pending && inR(l.Ngay, r)) careIn++; });
+  });
+  var late = list.filter(function (c) { return c.NgayLienHeTiep && !isClosed(c.GiaiDoan) && d10(c.NgayLienHeTiep) < t; }).length;
+  var periods = [['month', 'Tháng này'], ['lastmonth', 'Tháng trước'], ['quarter', 'Quý này'], ['year', 'Năm nay'], ['custom', 'Tự chọn…']];
+  var showStaff = admin && !S.rpt.staff;
+  var homes = list.filter(function (c) { return c.LoaiKH !== BIZ; }).length, bizs = list.length - homes;
+  var hp = list.length ? Math.round(homes / list.length * 100) : 0;
+  RPT.charts.forEach(function (ch) { try { ch.destroy(); } catch (e) {} }); RPT.charts = []; RPT.tables = {};
+  var kp = function (n, label) { return '<div class="rkpi"><b>' + n + '</b><span>' + label + '</span></div>'; };
+  $('view').innerHTML =
+    '<div class="rpt-filter"><select id="rpPeriod">' + optionsKV(periods, S.rpt.period) + '</select>' +
+    (S.rpt.period === 'custom' ? '<input type="date" id="rpFrom" value="' + r[0] + '"><span class="rng">đến</span><input type="date" id="rpTo" value="' + r[1] + '">' : '') +
+    (admin ? '<select id="rpStaff">' + optionsKV([['', 'Toàn công ty']].concat(S.users.map(function (u) { return [u.email, u.name]; })), S.rpt.staff) + '</select>' : '') +
+    '<span class="rng">' + fmtDate(r[0]) + ' – ' + fmtDate(r[1]) + (admin ? '' : ' · khách của bạn') + '</span></div>' +
+    '<div class="rkpis">' + kp(newIn.length, 'Khách mới') + kp(wonIn.length, 'Đã chốt') +
+    kp(newIn.length ? Math.round(newWon / newIn.length * 100) + '%' : '–', 'Tỉ lệ chốt khách mới') +
+    kp(fmtNum(kwp), 'kWp đã chốt') + kp(careIn, 'Lượt chăm sóc') + kp(late, 'Quá hạn hẹn (hiện tại)') + '</div>' +
+    (list.length ? '<div class="rgrid">' +
+      rptCard('funnel', 'Phễu bán hàng', 'Số khách ở từng giai đoạn (hiện tại) · bấm để xem danh sách', 34 + S.cfg.GiaiDoan.length * 26) +
+      rptCard('trend', 'Xu hướng 12 tháng', 'Khách mới và khách chốt mỗi tháng', 260) +
+      rptCard('source', 'Nguồn khách', 'Khách mới trong kỳ theo nguồn · % là tỉ lệ đã chốt', 0) +
+      (showStaff ? rptCard('staff', 'Hiệu quả nhân viên', 'Trong kỳ đã chọn · bấm để xem khách của người đó', 0, true) : '') +
+      rptCard('reason', 'Lý do từ chối', 'Khách đang ở giai đoạn ' + esc(rejectStage()) + ' · bấm để xem danh sách', 0) +
+      rptCard('struct', 'Cơ cấu khách', 'Toàn bộ khách hiện có, theo tỉnh / thành', 0, false,
+        '<div class="rlegend"><span><i style="background:' + C_BLUE + '"></i>Hộ gia đình ' + homes + '</span><span><i style="background:' + C_ORANGE + '"></i>Doanh nghiệp ' + bizs + '</span></div>' +
+        '<div class="rsplit">' + (homes ? '<div style="flex:' + homes + ';background:' + C_BLUE + '">' + hp + '%</div>' : '') + (bizs ? '<div style="flex:' + bizs + ';background:' + C_ORANGE + '">' + (100 - hp) + '%</div>' : '') + '</div>') +
+      '</div>' : '<div class="empty">Chưa có khách hàng để làm báo cáo.</div>') +
+    '<div class="rnote">Số lượt chăm sóc tính trên 30 ghi chép gần nhất của mỗi khách đang có trên máy.</div>';
+  var rp = $('rpPeriod'); rp.onchange = function () { S.rpt.period = rp.value; renderReport(); };
+  if ($('rpFrom')) { $('rpFrom').onchange = function () { S.rpt.from = this.value; S.rpt.to = $('rpTo').value; renderReport(); }; $('rpTo').onchange = $('rpFrom').onchange; }
+  if ($('rpStaff')) $('rpStaff').onchange = function () { S.rpt.staff = this.value; renderReport(); };
+  if (!list.length) return;
+  var data = rptData(list, r, newIn, showStaff);
+  ensureChart().then(function () { if (S.tab === 'report' && !S.view) drawReport(data); },
+    function () { document.querySelectorAll('.rcanvas').forEach(function (el) { el.style.height = 'auto'; el.innerHTML = '<div class="small muted">Không tải được thư viện biểu đồ — bấm "Bảng số liệu" để xem số.</div>'; }); });
+  RPT.lastData = data;
+}
+function rptData(list, r, newIn, showStaff) {
+  var cnt = function (arr, key) { var m = {}; arr.forEach(function (c) { var k = key(c); m[k] = (m[k] || 0) + 1; }); return m; };
+  // 1) phễu
+  var fun = cnt(list, function (c) { return c.GiaiDoan; });
+  var funnel = { labels: S.cfg.GiaiDoan.slice(), values: S.cfg.GiaiDoan.map(function (st) { return fun[st] || 0; }) };
+  // 2) xu hướng 12 tháng (kết thúc ở tháng cuối của kỳ)
+  var end = new Date(r[1] + 'T00:00:00'), months = [];
+  for (var i = 11; i >= 0; i--) { var d = new Date(end.getFullYear(), end.getMonth() - i, 1); months.push(d.getFullYear() + '-' + pad(d.getMonth() + 1)); }
+  var nm = cnt(list, function (c) { return d10(c.NgayTao).slice(0, 7); }), wm = cnt(list.filter(function (c) { return chotDate(c); }), function (c) { return chotDate(c).slice(0, 7); });
+  var trend = { labels: months.map(function (m) { return 'T' + Number(m.slice(5)) + '/' + m.slice(2, 4); }), news: months.map(function (m) { return nm[m] || 0; }), wons: months.map(function (m) { return wm[m] || 0; }) };
+  // 3) nguồn khách
+  var src = {}; newIn.forEach(function (c) { var k = c.NguonKhach || 'Chưa rõ'; src[k] = src[k] || { n: 0, w: 0 }; src[k].n++; if (isWon(c.GiaiDoan)) src[k].w++; });
+  var sk = Object.keys(src).sort(function (a, b) { return src[b].n - src[a].n; });
+  var source = { keys: sk, labels: sk.map(function (k) { return k + ' · ' + Math.round(src[k].w / src[k].n * 100) + '%'; }), news: sk.map(function (k) { return src[k].n; }), wons: sk.map(function (k) { return src[k].w; }) };
+  // 4) nhân viên
+  var staff = null;
+  if (showStaff) {
+    var t = todayStr(), rows = {};
+    var row = function (e) { e = String(e || '').toLowerCase(); return rows[e] = rows[e] || { email: e, name: e ? staffName(e) : 'Chưa giao', own: 0, care: 0, news: 0, wons: 0, late: 0 }; };
+    S.users.forEach(function (u) { row(u.email); });
+    list.forEach(function (c) {
+      var x = row(c.NhanVienPhuTrach); x.own++;
+      if (inR(c.NgayTao, r)) x.news++;
+      if (inR(chotDate(c), r)) x.wons++;
+      if (c.NgayLienHeTiep && !isClosed(c.GiaiDoan) && d10(c.NgayLienHeTiep) < t) x.late++;
+    });
+    Object.keys(S.logs).forEach(function (ma) { (S.logs[ma] || []).forEach(function (l) { if (l.HinhThuc !== 'Hệ thống' && !l._pending && inR(l.Ngay, r) && l.NguoiGhi) row(l.NguoiGhi).care++; }); });
+    staff = Object.keys(rows).map(function (k) { return rows[k]; }).filter(function (x) { return x.own || x.care || x.email; })
+      .sort(function (a, b) { return b.wons - a.wons || b.news - a.news || b.own - a.own; });
+  }
+  // 5) lý do từ chối
+  var rj = cnt(list.filter(function (c) { return c.GiaiDoan === rejectStage(); }), function (c) { return c.LyDoTuChoi || 'Không ghi lý do'; });
+  var rk = Object.keys(rj).sort(function (a, b) { return rj[b] - rj[a]; });
+  var reason = { labels: rk, values: rk.map(function (k) { return rj[k]; }) };
+  // 6) tỉnh / thành (8 nơi nhiều nhất + Khác)
+  var pv = cnt(list, function (c) { return c.TinhThanh || 'Chưa rõ'; });
+  var pk = Object.keys(pv).sort(function (a, b) { return pv[b] - pv[a]; });
+  var top = pk.slice(0, 8), rest = pk.slice(8).reduce(function (a, k) { return a + pv[k]; }, 0);
+  var prov = { labels: top.concat(rest ? ['Khác'] : []), values: top.map(function (k) { return pv[k]; }).concat(rest ? [rest] : []) };
+  return { funnel: funnel, trend: trend, source: source, staff: staff, reason: reason, prov: prov };
+}
+// Nhãn số ở cuối mỗi thanh ngang (ít thanh → ghi số trực tiếp, dễ đọc)
+var barEndLabels = {
+  id: 'barEndLabels',
+  afterDatasetsDraw: function (ch) {
+    if (!ch.options.indexAxis || ch.options.indexAxis !== 'y') return;
+    var ctx = ch.ctx; ctx.save(); ctx.font = '600 11px system-ui, sans-serif'; ctx.fillStyle = '#374151'; ctx.textBaseline = 'middle';
+    ch.data.datasets.forEach(function (ds, di) {
+      var meta = ch.getDatasetMeta(di); if (meta.hidden) return;
+      meta.data.forEach(function (bar, i) { var v = ds.data[i]; if (v) ctx.fillText(v, bar.x + 4, bar.y); });
+    });
+    ctx.restore();
+  }
+};
+function baseOpts(horizontal, legend) {
+  return {
+    responsive: true, maintainAspectRatio: false, indexAxis: horizontal ? 'y' : 'x', animation: false,
+    layout: { padding: { right: horizontal ? 26 : 4 } },
+    plugins: { legend: { display: !!legend, position: 'top', align: 'start', labels: { boxWidth: 10, boxHeight: 10, color: C_TICK, font: { size: 12 }, sort: function (a, b) { return a.datasetIndex - b.datasetIndex; } } },
+      tooltip: { mode: 'index', intersect: false } },
+    scales: {
+      x: { grid: { color: horizontal ? C_GRID : 'transparent' }, border: { display: false }, ticks: { color: C_TICK, font: { size: 11 }, precision: 0 }, beginAtZero: true },
+      y: { grid: { color: horizontal ? 'transparent' : C_GRID }, border: { display: false }, ticks: { color: C_TICK, font: { size: 11 }, precision: 0, autoSkip: false }, beginAtZero: true }
+    }
+  };
+}
+function mkChart(id, cfg, table) {
+  var el = $('ch_' + id); if (!el) return;
+  cfg.plugins = (cfg.plugins || []).concat([barEndLabels]);
+  RPT.charts.push(new Chart(el, cfg));
+  RPT.tables[id] = table;
+}
+function sizeTo(id, n) { var b = $('ch_' + id); if (b) b.parentNode.style.height = Math.max(90, 40 + n * 30) + 'px'; }
+function drawReport(D) {
+  var bar = function (color) { return { borderRadius: 4, borderSkipped: false, maxBarThickness: 22, backgroundColor: color }; };
+  // Phễu
+  var fo = baseOpts(true, false);
+  fo.onClick = function (e, els) { if (els.length) rptOpenList({ stage: D.funnel.labels[els[0].index] }); };
+  fo.onHover = function (e, els) { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; };
+  mkChart('funnel', { type: 'bar', data: { labels: D.funnel.labels, datasets: [Object.assign({ label: 'Số khách', data: D.funnel.values },
+    bar(D.funnel.labels.map(function (st) { return stageClass(st) === 'wait' || st === rejectStage() ? C_GRAY : C_BLUE; })))] }, options: fo },
+    { cols: ['Giai đoạn', 'Số khách'], rows: D.funnel.labels.map(function (l, i) { return [l, D.funnel.values[i]]; }) });
+  // Xu hướng
+  var to = baseOpts(false, true);
+  mkChart('trend', { type: 'bar', data: { labels: D.trend.labels, datasets: [
+    Object.assign({ label: 'Khách mới', data: D.trend.news, order: 2 }, bar(C_BLUE)),
+    { type: 'line', label: 'Đã chốt', data: D.trend.wons, borderColor: C_ORANGE, backgroundColor: C_ORANGE, borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, pointBackgroundColor: C_ORANGE, pointBorderColor: '#fff', pointBorderWidth: 2, tension: 0.25, order: 1 }
+  ] }, options: to }, { cols: ['Tháng', 'Khách mới', 'Đã chốt'], rows: D.trend.labels.map(function (l, i) { return [l, D.trend.news[i], D.trend.wons[i]]; }) });
+  // Nguồn khách
+  if (D.source.keys.length) {
+    sizeTo('source', D.source.keys.length * 1.6);
+    mkChart('source', { type: 'bar', data: { labels: D.source.labels, datasets: [Object.assign({ label: 'Khách mới', data: D.source.news }, bar(C_BLUE)), Object.assign({ label: 'Đã chốt', data: D.source.wons }, bar(C_ORANGE))] },
+      options: baseOpts(true, true) }, { cols: ['Nguồn', 'Khách mới', 'Đã chốt', 'Tỉ lệ chốt'], rows: D.source.keys.map(function (k, i) { return [k, D.source.news[i], D.source.wons[i], Math.round(D.source.wons[i] / D.source.news[i] * 100) + '%']; }) });
+  } else rptEmpty('source', 'Chưa có khách mới trong kỳ.');
+  // Nhân viên
+  if (D.staff) {
+    sizeTo('staff', D.staff.length * 1.6);
+    var so = baseOpts(true, true);
+    so.onClick = function (e, els) { if (els.length) rptOpenList({ staff: D.staff[els[0].index].email }); };
+    so.onHover = fo.onHover;
+    mkChart('staff', { type: 'bar', data: { labels: D.staff.map(function (x) { return x.name; }), datasets: [
+      Object.assign({ label: 'Khách mới', data: D.staff.map(function (x) { return x.news; }) }, bar(C_BLUE)),
+      Object.assign({ label: 'Đã chốt', data: D.staff.map(function (x) { return x.wons; }) }, bar(C_ORANGE))] }, options: so },
+      { cols: ['Nhân viên', 'Đang phụ trách', 'Lượt chăm sóc', 'Khách mới', 'Đã chốt', 'Quá hạn'], rows: D.staff.map(function (x) { return [x.name, x.own, x.care, x.news, x.wons, x.late]; }),
+        act: D.staff.map(function (x) { return x.email; }) });
+    rptShowTable('staff'); // bảng nhân viên luôn hiện (có số lượt chăm sóc, quá hạn)
+  }
+  // Lý do từ chối
+  if (D.reason.labels.length) {
+    sizeTo('reason', D.reason.labels.length);
+    var ro = baseOpts(true, false);
+    ro.onClick = function (e, els) { if (els.length) rptOpenList({ stage: rejectStage() }); };
+    ro.onHover = fo.onHover;
+    mkChart('reason', { type: 'bar', data: { labels: D.reason.labels, datasets: [Object.assign({ label: 'Số khách', data: D.reason.values }, bar(C_BLUE))] }, options: ro },
+      { cols: ['Lý do', 'Số khách'], rows: D.reason.labels.map(function (l, i) { return [l, D.reason.values[i]]; }) });
+  } else rptEmpty('reason', 'Chưa có khách từ chối.');
+  // Tỉnh / thành
+  sizeTo('struct', D.prov.labels.length);
+  mkChart('struct', { type: 'bar', data: { labels: D.prov.labels, datasets: [Object.assign({ label: 'Số khách', data: D.prov.values }, bar(C_BLUE))] }, options: baseOpts(true, false) },
+    { cols: ['Tỉnh / thành', 'Số khách'], rows: D.prov.labels.map(function (l, i) { return [l, D.prov.values[i]]; }) });
+}
+function rptEmpty(id, msg) { var b = $('ch_' + id); if (b) { b.parentNode.style.height = 'auto'; b.parentNode.innerHTML = '<div class="empty" style="padding:14px">' + msg + '</div>'; } var t = document.querySelector('[data-act=rptTable][data-id=' + id + ']'); if (t) t.remove(); }
+function rptShowTable(id) {
+  var box = $('tb_' + id), t = RPT.tables[id]; if (!box || !t) return;
+  box.innerHTML = '<div style="overflow-x:auto"><table class="rtable"><thead><tr>' + t.cols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    t.rows.map(function (r, i) { return '<tr' + (t.act ? ' data-act="rptStaff" data-id="' + esc(t.act[i]) + '"' : '') + '>' + r.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+  box.classList.remove('hidden');
+  var btn = document.querySelector('[data-act=rptTable][data-id=' + id + ']'); if (btn) btn.textContent = 'Ẩn bảng';
+}
+function rptOpenList(o) {
+  S.filter = { q: '', stage: o.stage || '', type: '', sched: '', staff: o.staff != null ? o.staff : (S.rpt.staff || '') };
+  setTab('list');
+}
 function renderToday() {
   var t = todayStr(), in7 = addDays(7);
   var open = S.customers.filter(function (c) { return !isClosed(c.GiaiDoan); });
@@ -2194,6 +2445,12 @@ var ACTIONS = {
   zoomFit: function () { setZoom(1); },
   zoomFull: function () { var z = S.zoom || 1; setZoom(1); $('modal').classList.toggle('fullview'); if (z > 1) setTimeout(function () { setZoom(z); }, 30); },
   reloadFiles: function () { var ma = S.detail.customer.MaKH; delete S.files[ma]; loadFiles(ma); rerenderFiles(ma); },
+  rptTable: function (ds) {
+    var box = $('tb_' + ds.id); if (!box) return;
+    if (box.classList.contains('hidden')) rptShowTable(ds.id);
+    else { box.classList.add('hidden'); var b = document.querySelector('[data-act=rptTable][data-id=' + ds.id + ']'); if (b) b.textContent = 'Bảng số liệu'; }
+  },
+  rptStaff: function (ds) { rptOpenList({ staff: ds.id }); },
   showLate: function () { S.filter = { q: '', stage: '', type: '', sched: 'late', staff: '' }; setTab('list'); },
   edit: function () { openForm(S.detail.customer); },
   cancelForm: function () { var wasEdit = S.editing && S.editing.MaKH; S.editing = null; S.view = wasEdit ? 'detail' : null; render(); },
