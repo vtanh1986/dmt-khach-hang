@@ -172,6 +172,11 @@
   .tl .meta{font-size:12px;color:var(--muted)}
   .tl .body{white-space:pre-wrap}
   .back{margin-bottom:8px}
+  .detail-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .detail-top .back{margin-bottom:0}
+  .navbar{display:flex;align-items:center;gap:6px}
+  .navbar .pos{font-size:13px;color:var(--muted);min-width:54px;text-align:center;font-weight:600}
+  .navbar .btn[disabled]{opacity:.4;pointer-events:none}
 
   /* Form */
   .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -929,6 +934,36 @@ function mapUrl(c) {
   var a = [c.DiaChi, c.TinhThanh].filter(Boolean).join(', ');
   return a ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a) : '';
 }
+/* Nút Trước / Tiếp: đi lần lượt các khách trong danh sách vừa bấm vào (đúng thứ tự & bộ lọc lúc đó) */
+function setNav(el) {
+  var box = el && el.classList && el.classList.contains('cust') ? el.parentElement : null;
+  var ids = box ? Array.prototype.map.call(box.querySelectorAll(':scope > .card.cust[data-act="open"]'), function (x) { return x.dataset.id; }) : [];
+  S.nav = ids.length > 1 ? ids : null;
+}
+function navIds() {
+  if (!S.nav) return [];
+  var have = {}; S.customers.forEach(function (c) { have[c.MaKH] = 1; });
+  return S.nav.filter(function (id) { return have[id]; }); // bỏ khách đã bị xóa / chuyển đi
+}
+function navBar(ma) {
+  var ids = navIds(), i = ids.indexOf(ma);
+  if (i < 0 || ids.length < 2) return '';
+  return '<div class="navbar">' +
+    '<button class="btn sm" data-act="navPrev"' + (i === 0 ? ' disabled' : '') + ' title="Khách trước (phím ←)">‹ Trước</button>' +
+    '<span class="pos">' + (i + 1) + ' / ' + ids.length + '</span>' +
+    '<button class="btn sm primary" data-act="navNext"' + (i === ids.length - 1 ? ' disabled' : '') + ' title="Khách tiếp theo (phím →)">Tiếp ›</button></div>';
+}
+function navGo(step) {
+  if (S.view !== 'detail' || !S.detail) return;
+  var ids = navIds(), i = ids.indexOf(S.detail.customer.MaKH), j = i + step;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  openCustomer(ids[j]);
+}
+document.addEventListener('keydown', function (e) {
+  if (S.view !== 'detail' || !$('modal').classList.contains('hidden')) return;
+  if (/INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;
+  if (e.key === 'ArrowRight') navGo(1); else if (e.key === 'ArrowLeft') navGo(-1);
+});
 function renderDetail() {
   var c = S.detail.customer, logsLoading = !S.detail.logs, logs = S.detail.logs || [], admin = S.user.role === 'admin';
   var keys = ['MaKH', 'LoaiKH', 'HoTen', 'TenDoanhNghiep', 'MaSoThue', 'ChucVu', 'SoDienThoai', 'Zalo', 'Email', 'DiaChi', 'TinhThanh', 'NguonKhach',
@@ -945,7 +980,7 @@ function renderDetail() {
       (l.NgayHenTiep ? '<div class="small muted">⏰ Hẹn liên hệ: ' + fmtDate(l.NgayHenTiep) + '</div>' : '') + '</div>';
   }).join('');
   $('view').innerHTML =
-    '<button class="btn sm ghost back" data-act="back">← Quay lại</button>' +
+    '<div class="detail-top"><button class="btn sm ghost back" data-act="back">← Quay lại</button>' + navBar(c.MaKH) + '</div>' +
     '<div class="detail-grid"><div class="detail-main">' +
     '<div class="card"><div class="cust"><div class="r1"><div class="nm" style="font-size:18px">' + (c.LoaiKH === BIZ ? '🏭 ' : '🏠 ') + esc(custName(c)) + '</div>' +
     '<span class="badge ' + stageClass(c.GiaiDoan) + '">' + esc(c.GiaiDoan) + '</span></div></div>' +
@@ -1933,7 +1968,9 @@ function saveUser() {
 var ACTIONS = {
   tab: function (ds) { setTab(ds.tab); },
   logout: logout,
-  open: function (ds) { openCustomer(ds.id); },
+  open: function (ds, el) { setNav(el); openCustomer(ds.id); },
+  navPrev: function () { navGo(-1); },
+  navNext: function () { navGo(1); },
   back: function () { S.view = null; render(); },
   stage: function (ds) { S.filter = { q: '', stage: ds.stage, type: '', sched: '', staff: '' }; setTab('list'); },
   bell: function () {
