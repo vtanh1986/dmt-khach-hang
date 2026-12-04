@@ -1264,10 +1264,26 @@ function deleteFileRows_(rows) {
     .forEach(function (r) { sh.deleteRow(r); });
 }
 
+/** Ảnh nhỏ lưu đệm 6 giờ trong CacheService: mở danh sách ảnh không phải đọc Drive từng file */
+const THUMB_TTL = 21600;
 function listFiles_(user, ma) {
   const rec = findCustomerFast_(ma);
   checkOwn_(user, rec);
-  const files = filesOf_(ma).map(function (f) { const m = fileMeta_(f); m.thumb = thumbOf_(f); return m; });
+  const rows = filesOf_(ma);
+  const cache = CacheService.getScriptCache();
+  const keys = rows.filter(function (f) { return f.Loai === 'img'; }).map(function (f) { return 'TH_' + f.MaTep; });
+  let hit = {};
+  try { hit = keys.length ? cache.getAll(keys) : {}; } catch (e) { hit = {}; }
+  const put = {};
+  const files = rows.map(function (f) {
+    const m = fileMeta_(f);
+    if (f.Loai === 'img') {
+      m.thumb = hit['TH_' + f.MaTep] || thumbOf_(f);
+      if (!hit['TH_' + f.MaTep] && m.thumb && m.thumb.length < 95000) put['TH_' + f.MaTep] = m.thumb;
+    } else m.thumb = '';
+    return m;
+  });
+  try { if (Object.keys(put).length) cache.putAll(put, THUMB_TTL); } catch (e) { /* bỏ qua */ }
   return { files: files, stamp: rec.TepCapNhat || '' };
 }
 
@@ -1288,12 +1304,7 @@ function uploadFile_(user, d) {
     if (bytes.length > PDF_MAX_BYTES) throw new Error('File PDF quá lớn (tối đa 10 MB).');
     if (!(bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70)) throw new Error('File không phải PDF.');
   }
-  // Kiểm tra sớm giới hạn số ảnh (kiểm tra lại khi ghi)
-  const before = filesOf_(rec0.MaKH);
-  const replaceRow = d.replace ? before.filter(function (f) { return f.MaTep === d.replace; })[0] : null;
-  if (loai === 'img' && !replaceRow && before.filter(function (f) { return f.Loai === 'img'; }).length >= MAX_IMG) {
-    throw new Error('Mỗi khách tối đa ' + MAX_IMG + ' ảnh. Hãy xóa hoặc thay ảnh cũ.');
-  }
+  // Giới hạn số ảnh được kiểm tra khi ghi (bên dưới); trên app cũng đã chặn trước
 
   let folder;
   let lock = getLock_();
@@ -1340,6 +1351,7 @@ function uploadFile_(user, d) {
   removed.forEach(function (f) { trashDrive_(f.FileId); trashDrive_(f.ThumbId); });
   const meta = fileMeta_(row);
   meta.thumb = loai === 'img' && d.thumb ? 'data:image/jpeg;base64,' + d.thumb : '';
+  if (meta.thumb && meta.thumb.length < 95000) { try { CacheService.getScriptCache().put('TH_' + row.MaTep, meta.thumb, THUMB_TTL); } catch (e) { /* bỏ qua */ } }
   return { file: meta, removed: removed.map(function (f) { return f.MaTep; }), customer: customer };
 }
 
