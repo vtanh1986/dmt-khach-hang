@@ -1004,7 +1004,9 @@ function loadFiles(ma) {
     S.files[ma] = { list: res.files || [], stamp: res.stamp || '' };
     rerenderFiles(ma);
   }, function (e) {
-    S.files[ma] = { list: prev && prev.list, stamp: prev && prev.stamp, err: prev && prev.list ? null : errMsg(e) };
+    var m = errMsg(e);
+    if (m.indexOf('Thao tác không hợp lệ') >= 0) m = 'Máy chủ chưa cập nhật Code.gs mới nên chưa dùng được ảnh & PDF.';
+    S.files[ma] = { list: prev && prev.list, stamp: prev && prev.stamp, err: prev && prev.list ? null : m };
     rerenderFiles(ma);
   });
 }
