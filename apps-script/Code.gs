@@ -417,6 +417,7 @@ function apiRun_(user, token, action, data) {
     case 'uploadFile': return uploadFile_(user, data);
     case 'deleteFile': return deleteFile_(user, data.MaTep);
     case 'getFile': return getFile_(user, data.MaTep);
+    case 'resolveMapLink': return resolveMapLink_(data.url);
     case 'logout':
       PropertiesService.getScriptProperties().deleteProperty('S_' + sha256_(token));
       return { ok: true };
@@ -1417,4 +1418,36 @@ function moveFiles_(r, k) {
     SoPDF: all.filter(function (f) { return f.Loai === 'pdf'; }).length,
     TepCapNhat: Date.now(), CapNhatMs: Date.now()
   };
+}
+
+// ---------- MỞ LINK GOOGLE MAPS RÚT GỌN (maps.app.goo.gl …) ĐỂ LẤY TỌA ĐỘ ----------
+// Chỉ đi theo các link thuộc Google Maps; trả về chuỗi các địa chỉ chuyển hướng để app tự đọc tọa độ.
+function resolveMapLink_(url) {
+  const allowed = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl|g\.co|maps\.google\.[a-z.]{2,8}|(www\.)?google\.[a-z.]{2,8})(\/|$)/i;
+  let cur = String(url || '').trim();
+  if (!allowed.test(cur)) throw new Error('Chỉ hỗ trợ link Google Maps.');
+  const hops = [cur];
+  let text = '';
+  for (let i = 0; i < 6; i++) {
+    const r = UrlFetchApp.fetch(cur, { followRedirects: false, muteHttpExceptions: true });
+    const code = r.getResponseCode();
+    const h = r.getAllHeaders();
+    let loc = h.Location || h.location || '';
+    if (Array.isArray(loc)) loc = loc[0];
+    if (code >= 300 && code < 400 && loc) {
+      if (!/^https?:\/\//i.test(loc)) loc = cur.replace(/^(https:\/\/[^\/]+).*$/, '$1') + (loc.charAt(0) === '/' ? '' : '/') + loc;
+      hops.push(loc);
+      if (!allowed.test(loc)) break; // ví dụ trang consent.google.com: vẫn đọc được tọa độ trong link, không mở tiếp
+      cur = loc;
+      continue;
+    }
+    if (code === 200) {
+      const body = r.getContentText().slice(0, 300000);
+      const m = body.match(/!3d-?\d+\.\d+!4d-?\d+\.\d+/) || body.match(/@-?\d{1,2}\.\d{4,},-?\d{1,3}\.\d{4,}/) ||
+        body.match(/center=-?\d{1,2}\.\d{4,}(%2C|,)-?\d{1,3}\.\d{4,}/);
+      text = m ? m[0].replace('%2C', ',') : '';
+    }
+    break;
+  }
+  return { hops: hops, text: text };
 }
