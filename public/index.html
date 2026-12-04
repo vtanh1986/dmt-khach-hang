@@ -69,7 +69,9 @@
   header{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line)}
   header .in{max-width:760px;margin:0 auto;padding:10px 12px;display:flex;align-items:center;gap:10px}
   header .brand{font-weight:800;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  header .who{font-size:13px;color:var(--muted);text-align:right;line-height:1.2}
+  header .who{font-size:13px;color:var(--muted);text-align:right;line-height:1.25}
+  header .who b{color:var(--ink,#1f2937)} #whoDate{font-size:12.5px}
+  @media (min-width:700px){ .greet{display:none} }
   .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid var(--line);
     display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
   .tabbar .in{display:flex;max-width:760px;width:100%}
@@ -377,7 +379,7 @@
 <div id="app" class="hidden">
   <header><div class="in">
     <div class="brand"><img src="favicon.png?v=2" alt="" class="brand-ic"><span id="brandName"></span></div>
-    <div class="who"><b id="whoName"></b><br><span id="whoRole"></span></div>
+    <div class="who"><b id="whoName"></b> <span id="whoRole"></span><br><span id="whoDate"></span></div>
     <button class="bell" id="bell" data-act="bell" title="Khách mới được giao cho bạn" aria-label="Khách mới được giao">🔔<span id="bellCount" class="bell-count hidden"></span></button>
     <button class="btn sm" data-act="logout">Đăng xuất</button>
   </div></header>
@@ -635,7 +637,8 @@ function applyBoot(res) {
   S.lastSync = Date.now();
   $('brandName').textContent = 'Quản lý khách hàng';
   $('whoName').textContent = S.user.name;
-  $('whoRole').textContent = S.user.role === 'admin' ? 'Quản trị' : 'Nhân viên';
+  $('whoRole').textContent = '· ' + (S.user.role === 'admin' ? 'Quản trị' : 'Nhân viên');
+  updateWhoDate();
   $('tabAdmin').classList.toggle('hidden', S.user.role !== 'admin');
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
   saveCache();
@@ -802,6 +805,12 @@ function section(title, list, emptyText, moreAct) {
   if (!list.length) return h + '<div class="empty">' + emptyText + '</div></section>';
   return h + '<div class="cards">' + list.slice(0, moreAct ? 5 : 100).map(custCard).join('') + '</div></section>';
 }
+function todayLabel() {
+  var d = new Date(), days = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
+  return days[d.getDay()] + ', ' + fmtDate(todayStr(d));
+}
+function updateWhoDate() { var el = $('whoDate'); if (el) el.textContent = todayLabel(); }
+setInterval(updateWhoDate, 60000);
 function renderToday() {
   var t = todayStr(), in7 = addDays(7);
   var open = S.customers.filter(function (c) { return !isClosed(c.GiaiDoan); });
@@ -817,9 +826,10 @@ function renderToday() {
   var care = S.customers.filter(isCaring).length;
   var kpi = function (cls, n, label, act) { return '<div class="kpi ' + cls + '"' + (act || '') + ' title="' + label + '"><b>' + n + '</b><span>' + label + '</span></div>'; };
 
-  var d = new Date(), days = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
+  updateWhoDate();
   $('view').innerHTML =
-    '<h2>Chào ' + esc(S.user.name) + ' 👋</h2><div class="muted small" style="margin:-8px 0 12px">' + days[d.getDay()] + ', ' + fmtDate(t) + '</div>' +
+    // Lời chào + ngày: chỉ hiện trên điện thoại; máy tính hiện ngày ở góc trên bên phải (cạnh tên)
+    '<div class="greet"><h2>Chào ' + esc(S.user.name) + ' 👋</h2><div class="muted small" style="margin:-8px 0 12px">' + todayLabel() + '</div></div>' +
     '<div class="kpis">' +
     kpi('k-all', S.customers.length, 'Tổng khách', ' data-act="stage" data-stage=""') +
     kpi('k-care', care, 'Đang chăm sóc', ' data-act="stage" data-stage="@care"') +
