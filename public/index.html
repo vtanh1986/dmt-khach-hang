@@ -1097,6 +1097,11 @@ function uploadPdf(ma, file, nhom, replaceId) {
 function postWithProgress(action, data, onPct) {
   return call(action, data, { silent: true });
 }
+function fileErr(e) {
+  var m = errMsg(e);
+  if (/auth\/drive|DriveApp/.test(m)) return 'Apps Script chưa được cấp quyền Google Drive. Quản trị viên mở Apps Script → chọn hàm setupFiles → bấm Chạy → Cho phép, rồi triển khai phiên bản mới.';
+  return m;
+}
 function sendFile(ma, tmpId, data, old) {
   return postWithProgress('uploadFile', data, function (p) { setUpPct(ma, tmpId, p); }).then(function (res) {
     var st = S.files[ma];
@@ -1112,7 +1117,7 @@ function sendFile(ma, tmpId, data, old) {
     var st = S.files[ma];
     if (st && st.list) st.list = st.list.map(function (f) { return f.MaTep === tmpId ? old : f; }).filter(Boolean);
     rerenderFiles(ma);
-    toast('Chưa tải lên được: ' + errMsg(e), 'err');
+    toast('Chưa tải lên được: ' + fileErr(e), 'err');
   });
 }
 function deleteFileUI(ma, id) {
@@ -1125,7 +1130,7 @@ function deleteFileUI(ma, id) {
     upsertLocal(res.customer); saveCache();
     if (S.detail && S.detail.customer.MaKH === ma) S.detail.customer = res.customer;
     toast('Đã xóa', 'ok');
-  }, function (e) { st.list = before; rerenderFiles(ma); toast('Chưa xóa được: ' + errMsg(e), 'err'); });
+  }, function (e) { st.list = before; rerenderFiles(ma); toast('Chưa xóa được: ' + fileErr(e), 'err'); });
 }
 function viewFileUI(ma, id) {
   var f = fileById(ma, id); if (!f || f._up) return;
@@ -1147,7 +1152,7 @@ function viewFileUI(ma, id) {
   call('getFile', { MaTep: id }, { silent: true }).then(function (d) {
     if (f.Loai === 'img' || d.data.length < 4000000) S.fileData[id] = d;
     if (!$('modal').classList.contains('hidden')) show(d);
-  }, function (e) { closeModal(); toast('Không mở được: ' + errMsg(e), 'err'); });
+  }, function (e) { closeModal(); toast('Không mở được: ' + fileErr(e), 'err'); });
 }
 
 /* ============================================================
