@@ -1507,6 +1507,13 @@ function inp(id, label, opts) {
     '<input id="f_' + id + '" type="' + (opts.type || 'text') + '"' + (opts.mode ? ' inputmode="' + opts.mode + '"' : '') +
     (opts.cls ? ' class="' + opts.cls + '"' : '') + ' placeholder="' + esc(opts.ph || '') + '" value="' + esc(v) + '"></div>';
 }
+/* 34 tỉnh, thành phố từ 01/7/2025 (Nghị quyết 202/2025/QH15): Nghệ An, Hà Tĩnh lên đầu, còn lại theo ABC */
+var TINH_THANH = ['Nghệ An', 'Hà Tĩnh'].concat([
+  'Hà Nội', 'TP. Hồ Chí Minh', 'Hải Phòng', 'Huế', 'Đà Nẵng', 'Cần Thơ',
+  'Tuyên Quang', 'Cao Bằng', 'Lai Châu', 'Lào Cai', 'Thái Nguyên', 'Điện Biên', 'Lạng Sơn', 'Sơn La', 'Phú Thọ', 'Bắc Ninh',
+  'Quảng Ninh', 'Hưng Yên', 'Ninh Bình', 'Thanh Hóa', 'Quảng Trị', 'Quảng Ngãi', 'Gia Lai', 'Khánh Hòa', 'Lâm Đồng',
+  'Đắk Lắk', 'Đồng Nai', 'Tây Ninh', 'Vĩnh Long', 'Đồng Tháp', 'Cà Mau', 'An Giang'
+].sort(function (a, b) { return a.localeCompare(b, 'vi'); }));
 function sel(id, label, list, blank) {
   return '<div><label for="f_' + id + '">' + label + '</label><select id="f_' + id + '">' + options(list, fv(id), blank) + '</select></div>';
 }
@@ -1530,7 +1537,8 @@ function renderForm() {
     inp('HoTen', biz ? 'Người liên hệ' : 'Họ tên chủ nhà', { req: 1 }) +
     (biz ? inp('Email', 'Email', { type: 'email' }) : '') +
     inp('DiaChi', 'Địa chỉ lắp đặt', { ph: 'Số nhà, đường, xã/phường...' }) +
-    inp('TinhThanh', 'Tỉnh / thành phố') +
+    '<div><label for="f_TinhThanh">Tỉnh / thành phố</label><select id="f_TinhThanh">' +
+      options(TINH_THANH, fv('TinhThanh') || (c && c.MaKH ? '' : 'Nghệ An'), '— Chọn tỉnh / thành phố —') + '</select></div>' +
     '<label for="f_ToaDo">Vị trí (tọa độ)</label><div class="inline"><input id="f_ToaDo" placeholder="vd: 18.6796, 105.6813 hoặc dán link Google Maps" value="' + esc(loc) + '">' +
     '<button type="button" class="btn" data-act="gps">📍</button></div>' +
     '<div class="small muted">Bấm 📍 để lấy vị trí hiện tại khi đang đứng tại nhà khách.</div>' +
