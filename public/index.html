@@ -496,10 +496,10 @@ function run(fn) {
   });
 }
 function call(action, data, opts) {
-  var silent = !!(opts && opts.silent);
-  loading(true, silent);
-  return run('api', S.token, action, data || {}).then(function (res) { loading(false, silent); if (APPLIED_LOCALLY[action]) noteVer(res); return res; }, function (e) {
-    loading(false, silent);
+  var silent = !!(opts && opts.silent), bg = !!(opts && opts.bg); // bg: chạy ngầm, không hiện thanh tải
+  if (!bg) loading(true, silent);
+  return run('api', S.token, action, data || {}).then(function (res) { if (!bg) loading(false, silent); if (APPLIED_LOCALLY[action]) noteVer(res); return res; }, function (e) {
+    if (!bg) loading(false, silent);
     if (errMsg(e).indexOf('AUTH_REQUIRED') >= 0) { forceLogout('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.'); }
     throw e;
   });
@@ -692,15 +692,24 @@ function syncNow() {
   // Lưới an toàn: 10 phút tải đầy đủ 1 lần (phòng khi Sheet bị thay đổi bằng cách khác)
   var full = Date.now() - (S.lastFull || 0) > 600000;
   var req = full ? { v: '' } : { v: S.ver || '', fv: S.fv || '', logRow: S.logRow || 0 };
-  return call(useSync ? 'sync' : 'bootstrap', useSync ? req : {}, { silent: true }).then(function (res) {
+  // Kiểm tra ngầm: không hiện thanh tải, không vẽ lại màn hình nếu không có gì mới
+  return call(useSync ? 'sync' : 'bootstrap', useSync ? req : {}, { silent: true, bg: true }).then(function (res) {
     syncing = false;
     if (S.pendingSaves > 0) return; // đang lưu dở: để lượt sau
     if (res && res.same) { S.lastSync = Date.now(); return; }
     // Giữ lại khách vừa tạo còn đang lưu
     var tmp = S.customers.filter(function (c) { return /^TMP/.test(c.MaKH); });
     var before = myNewList().map(function (c) { return c.MaKH; });
-    if (res && res.delta) applyDelta(res);
-    else { applyBoot(res); S.lastFull = Date.now(); if (tmp.length) S.customers = tmp.concat(S.customers); }
+    if (res && res.delta) {
+      var changed = (res.customers || []).length || (res.removed || []).length || (res.logs || []).length;
+      applyDelta(res);
+      if (!changed) return; // chỉ đổi phiên bản, dữ liệu không khác → giữ nguyên màn hình
+    }
+    else {
+      var sig0 = JSON.stringify([S.customers, S.logs, S.users]);
+      applyBoot(res); S.lastFull = Date.now(); if (tmp.length) S.customers = tmp.concat(S.customers);
+      if (JSON.stringify([S.customers, S.logs, S.users]) === sig0) return; // tải đầy đủ nhưng không có gì khác
+    }
     var fresh = myNewList().filter(function (c) { return before.indexOf(c.MaKH) < 0; });
     if (fresh.length) toast('🔔 Bạn có ' + fresh.length + ' khách mới được giao', 'ok');
     refreshViewAfterSync();
