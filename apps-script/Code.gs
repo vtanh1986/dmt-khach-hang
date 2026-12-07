@@ -64,6 +64,7 @@ const DEFAULT_CONFIG = [
   ['HinhThuc', 'Gọi điện;Nhắn Zalo;Gặp trực tiếp;Khảo sát mái;Gửi báo giá;Khác', 'Hình thức chăm sóc'],
   ['LyDoTuChoi', 'Giá cao;Chưa đủ tài chính;Mái không phù hợp;Đã lắp bên khác;Chưa có nhu cầu;Không liên lạc được;Khác', 'Lý do khách từ chối'],
   ['SoNgayDangNhap', '30', 'Số ngày giữ đăng nhập trên mỗi thiết bị'],
+  ['ChuKyDongBo', '10', 'Số giây giữa 2 lần app tự kiểm tra dữ liệu mới khi đang dùng (tối thiểu 5). Để lâu không thao tác app tự hỏi thưa hơn (30 giây, rồi 1 phút)'],
   ['NhomAnh', 'Mái nhà / mặt bằng;Hóa đơn tiền điện;Công tơ / tủ điện;Nghiệm thu / bàn giao;Khác', 'Loại ảnh của khách hàng'],
   ['NhomPDF', 'Báo giá;Hợp đồng;Khác', 'Loại tài liệu PDF của khách hàng']
 ];
@@ -270,7 +271,9 @@ function createSession_(u) {
   const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
   const days = Number(getConfig_().SoNgayDangNhap) || 30;
   const props = PropertiesService.getScriptProperties();
-  props.setProperty('S_' + sha256_(token), JSON.stringify({ e: normEmail_(u.Email), x: Date.now() + days * 86400000 }));
+  const sess = { e: normEmail_(u.Email), x: Date.now() + days * 86400000 };
+  props.setProperty('S_' + sha256_(token), JSON.stringify(sess));
+  cachePut_('CS_' + sha256_(token), sess, 21600);
   cleanupSessions_();
 
   // Ghi thời điểm đăng nhập cuối (đọc lại sheet để chắc đúng dòng)
@@ -279,6 +282,7 @@ function createSession_(u) {
 
   // Trả luôn dữ liệu để giao diện không phải gọi thêm 1 lượt nữa
   const user = userInfo_(u);
+  if (user.role === 'admin') ensureConfigRows_();
   return { token: token, user: user, boot: bootstrap_(user) };
 }
 
@@ -298,14 +302,19 @@ function cleanupSessions_() {
  *  nên khi admin Khóa một email thì người đó bị đẩy ra ngay. */
 function auth_(token) {
   if (!token || typeof token !== 'string') throw new Error('AUTH_REQUIRED');
-  const props = PropertiesService.getScriptProperties();
   const key = 'S_' + sha256_(token);
-  const raw = props.getProperty(key);
-  if (!raw) throw new Error('AUTH_REQUIRED');
-  const s = JSON.parse(raw);
-  if (Date.now() > s.x) { props.deleteProperty(key); throw new Error('AUTH_REQUIRED'); }
+  // Đọc bộ nhớ đệm trước (không tính vào hạn mức 50.000 lượt Properties/ngày); hết đệm mới đọc Properties
+  let s = cacheGet_('C' + key);
+  if (!s) {
+    const raw = PropertiesService.getScriptProperties().getProperty(key);
+    if (!raw) throw new Error('AUTH_REQUIRED');
+    s = JSON.parse(raw);
+    cachePut_('C' + key, s, 21600);
+  }
+  const kill = function () { PropertiesService.getScriptProperties().deleteProperty(key); cacheDel_('C' + key); };
+  if (Date.now() > s.x) { kill(); throw new Error('AUTH_REQUIRED'); }
   const u = findUser_(s.e);
-  if (!u || u.TrangThai !== STATUS_ACTIVE) { props.deleteProperty(key); throw new Error('AUTH_REQUIRED'); }
+  if (!u || u.TrangThai !== STATUS_ACTIVE) { kill(); throw new Error('AUTH_REQUIRED'); }
   return userInfo_(u);
 }
 
@@ -348,12 +357,25 @@ function api(token, action, data) {
 }
 
 /** Phiên bản dữ liệu: đổi mỗi khi có người lưu (trên app hoặc sửa tay trong Sheet). */
-function dataVer_() {
-  return PropertiesService.getScriptProperties().getProperty('DATA_VER') || '0';
+/* Phiên bản dữ liệu giữ cả trong Properties (bền) lẫn bộ nhớ đệm (đọc nhanh, không tốn hạn mức).
+   App hỏi định kỳ chỉ đọc bộ nhớ đệm; khi Google xóa đệm thì đọc lại Properties 1 lần. */
+function verGet_(name) {
+  const c = CacheService.getScriptCache();
+  let v = null;
+  try { v = c.get('V_' + name); } catch (e) { v = null; }
+  if (v != null) return v;
+  v = PropertiesService.getScriptProperties().getProperty(name) || '0';
+  try { c.put('V_' + name, v, 21600); } catch (e) { /* bỏ qua */ }
+  return v;
 }
-function fullVer_() {
-  return PropertiesService.getScriptProperties().getProperty('FULL_VER') || '0';
+function verSet_(obj) {
+  PropertiesService.getScriptProperties().setProperties(obj);
+  const c = CacheService.getScriptCache(), put = {};
+  Object.keys(obj).forEach(function (k) { put['V_' + k] = String(obj[k]); });
+  try { c.putAll(put, 21600); } catch (e) { /* bỏ qua */ }
 }
+function dataVer_() { return verGet_('DATA_VER'); }
+function fullVer_() { return verGet_('FULL_VER'); }
 /** Phần thay đổi kể từ phiên bản `since`: khách có CapNhatMs mới hơn + các dòng chăm sóc mới ở cuối sheet. */
 function delta_(user, since, logRow, v) {
   const fv = fullVer_();
@@ -391,8 +413,9 @@ function bumpVer_(full) {
     const prev = props.getProperty('DATA_VER') || '0';
     let v = Date.now();
     if (v <= Number(prev)) v = Number(prev) + 1;
-    props.setProperty('DATA_VER', String(v));
-    if (full) props.setProperty('FULL_VER', String(v));
+    const upd = { DATA_VER: String(v) };
+    if (full) upd.FULL_VER = String(v);
+    verSet_(upd);
     return { prev: prev, v: String(v) };
   } finally {
     if (!had) lock.releaseLock();
@@ -420,6 +443,7 @@ function apiRun_(user, token, action, data) {
     case 'resolveMapLink': return resolveMapLink_(data.url);
     case 'logout':
       PropertiesService.getScriptProperties().deleteProperty('S_' + sha256_(token));
+      cacheDel_('CS_' + sha256_(token));
       return { ok: true };
     default: throw new Error('Thao tác không hợp lệ: ' + action);
   }
@@ -818,7 +842,7 @@ function onEdit(e) {
     if (n === SHEET.CONFIG) cacheDel_(CACHE_CFG);
     // Sửa tay trong Sheet cũng báo cho các máy đang mở app cập nhật
     const t = String(Date.now());
-    PropertiesService.getScriptProperties().setProperties({ DATA_VER: t, FULL_VER: t });
+    verSet_({ DATA_VER: t, FULL_VER: t });
   } catch (err) { /* bỏ qua */ }
 }
 
@@ -928,6 +952,23 @@ function findUser_(email) {
   email = normEmail_(email);
   if (!email) return null;
   return usersCached_().filter(function (u) { return normEmail_(u.Email) === email; })[0] || null;
+}
+
+/** Thêm vào sheet CauHinh các dòng cấu hình mới (nếu chưa có) để quản trị viên sửa được. Chạy khi quản trị viên đăng nhập. */
+function ensureConfigRows_() {
+  try {
+    const sh = sheet_(SHEET.CONFIG);
+    const have = {};
+    readTable_(SHEET.CONFIG).forEach(function (r) { have[String(r.Khoa).trim()] = 1; });
+    const add = DEFAULT_CONFIG.filter(function (r) { return !have[r[0]]; });
+    if (!add.length) return;
+    const headers = headerRow_(sh);
+    add.forEach(function (r) {
+      const o = { Khoa: r[0], GiaTri: r[1], MoTa: r[2] || '' };
+      sh.appendRow(headers.map(function (h) { return o[h] != null ? o[h] : ''; }));
+    });
+    cacheDel_(CACHE_CFG);
+  } catch (e) { /* bỏ qua */ }
 }
 
 function getConfig_() {

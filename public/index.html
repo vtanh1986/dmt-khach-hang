@@ -755,12 +755,28 @@ function refreshViewAfterSync() {
   if (S.tab === 'report') { renderReport(); window.scrollTo(0, y); return; }
   if (S.tab === 'today') { renderToday(); window.scrollTo(0, y); }
 }
-// Đang mở app: cứ ~10 giây hỏi máy chủ "có gì mới không" (rất nhẹ); có thay đổi mới tải dữ liệu
-var SYNC_EVERY = 10000;
+/* Nhịp hỏi máy chủ "có gì mới không":
+   - đang thao tác (trong 2 phút gần nhất): theo ChuKyDongBo trong CauHinh (mặc định 10 giây, tối thiểu 5)
+   - để yên hơn 2 phút: 30 giây · hơn 10 phút: 1 phút · tab ẩn / tắt màn hình: ngừng hỏi */
+S.lastAct = Date.now();
+function syncGap() {
+  if (S.noSync) return 170000;
+  var base = Math.max(5, Number(S.cfg && S.cfg.ChuKyDongBo) || 10) * 1000, idle = Date.now() - S.lastAct;
+  if (idle > 600000) return Math.max(base, 60000);
+  if (idle > 120000) return Math.max(base, 30000);
+  return base;
+}
 setInterval(function () {
-  var gap = S.noSync ? 170000 : SYNC_EVERY - 500;
-  if (document.visibilityState === 'visible' && S.token && S.user && Date.now() - (S.lastSync || 0) > gap) syncNow();
+  if (document.visibilityState === 'visible' && S.token && S.user && Date.now() - (S.lastSync || 0) > syncGap() - 500) syncNow();
 }, 2500);
+['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(function (ev) {
+  window.addEventListener(ev, function () {
+    var wasIdle = Date.now() - S.lastAct > 120000;
+    S.lastAct = Date.now();
+    // Vừa quay lại thao tác sau lúc để yên: hỏi ngay nếu đã lâu chưa hỏi
+    if (wasIdle && S.token && S.user && Date.now() - (S.lastSync || 0) > syncGap()) syncNow();
+  }, { passive: true, capture: true });
+});
 function syncOnReturn() {
   // Quay lại app / chuyển lại tab: cập nhật ngay
   if (document.visibilityState === 'visible' && S.token && S.user && Date.now() - (S.lastSync || 0) > 3000) syncNow();
