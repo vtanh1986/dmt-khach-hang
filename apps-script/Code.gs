@@ -457,6 +457,8 @@ function bootstrap_(user) {
   const v = dataVer_(); // đọc trước khi lấy dữ liệu: có ai lưu trong lúc đọc thì lần sau sẽ tải lại
   const fv = fullVer_();
   ensureCols_(SHEET.CUSTOMERS);
+  // Quản trị viên: bổ sung các dòng cấu hình mới vào sheet CauHinh (kiểm tra tối đa 6 giờ/lần)
+  if (user.role === 'admin' && !cacheGet_('cfgrows_ok')) { ensureConfigRows_(); cachePut_('cfgrows_ok', 1, 21600); }
   const customers = visibleCustomers_(user);
   const ids = {};
   customers.forEach(function (c) { ids[c.MaKH] = 1; });
@@ -1233,6 +1235,7 @@ const FILES_ROOT_NAME = 'Solar Sông Lam – Tệp khách hàng';
 
 /** Chạy 1 lần trong trình soạn Apps Script để cấp quyền Google Drive và tạo sheet/thư mục. */
 function setupFiles() {
+  ensureConfigRows_();
   ensureFilesSheet_();
   ensureCols_(SHEET.CUSTOMERS);
   const root = filesRoot_();
