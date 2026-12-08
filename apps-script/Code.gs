@@ -1224,10 +1224,10 @@ function escHtml_(s) {
 
 // ============================================================
 //  ẢNH & TÀI LIỆU PDF CỦA KHÁCH (lưu trên Google Drive của chủ script)
-//  Mỗi khách: tối đa 5 ảnh + 1 file PDF. Thay / xóa → file cũ vào Thùng rác Drive (30 ngày sau Google tự xóa hẳn).
+//  Mỗi khách: tối đa 5 ảnh + 3 file PDF. Thay / xóa → file cũ vào Thùng rác Drive (30 ngày sau Google tự xóa hẳn).
 // ============================================================
 const MAX_IMG = 5;
-const MAX_PDF = 1;
+const MAX_PDF = 3;
 const IMG_MAX_BYTES = 5 * 1024 * 1024;
 const PDF_MAX_BYTES = 10 * 1024 * 1024;
 const THUMB_MAX_BYTES = 300 * 1024;
@@ -1383,13 +1383,13 @@ function uploadFile_(user, d) {
   lock = getLock_();
   try {
     const files = filesOf_(rec0.MaKH);
-    // PDF: mỗi khách 1 file → tải file mới thì file cũ bị thay. Ảnh: thay đúng ảnh được chọn.
-    removed = loai === 'pdf' ? files.filter(function (f) { return f.Loai === 'pdf'; })
-      : files.filter(function (f) { return d.replace && f.MaTep === d.replace; });
+    // Thay: chỉ thay đúng file được chọn (ảnh hoặc PDF). Thêm mới: không vượt 5 ảnh / 3 PDF.
+    removed = files.filter(function (f) { return d.replace && f.MaTep === d.replace && f.Loai === loai; });
     const left = files.filter(function (f) { return removed.indexOf(f) < 0; });
-    if (loai === 'img' && left.filter(function (f) { return f.Loai === 'img'; }).length >= MAX_IMG) {
+    const max = loai === 'img' ? MAX_IMG : MAX_PDF;
+    if (left.filter(function (f) { return f.Loai === loai; }).length >= max) {
       file.setTrashed(true); if (thumbFile) thumbFile.setTrashed(true);
-      throw new Error('Mỗi khách tối đa ' + MAX_IMG + ' ảnh. Hãy xóa hoặc thay ảnh cũ.');
+      throw new Error('Mỗi khách tối đa ' + max + (loai === 'img' ? ' ảnh' : ' file PDF') + '. Hãy xóa hoặc thay file cũ.');
     }
     row = {
       MaTep: nextId_('TEP', 6), MaKH: rec0.MaKH, Loai: loai, Nhom: nhom,
