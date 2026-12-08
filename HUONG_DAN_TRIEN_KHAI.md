@@ -54,4 +54,4 @@ App gồm 2 phần:
 - File nằm trong thư mục Drive **"Solar Sông Lam – Tệp khách hàng"** của tài khoản chạy Apps Script, mỗi khách 1 thư mục con. Danh sách file ở sheet **TepDinhKem**.
 - Thay / xóa file, xóa khách → file vào **Thùng rác Google Drive**, Google tự xóa hẳn sau 30 ngày (khôi phục được trong thời gian đó).
 - Lần đầu bật tính năng: dán Code.gs mới → chọn hàm **setupFiles** → bấm **Chạy** → **Cho phép** quyền Google Drive → rồi **Triển khai → Quản lý bản triển khai → ✏️ → Phiên bản mới → Triển khai**.
-- Đổi tên các loại ảnh / loại PDF: sửa dòng `NhomAnh` và `NhomPDF` trong sheet **CauHinh** (cách nhau bằng dấu `;`).
+- Đổi tên hoặc thêm loại ảnh / loại PDF (vd thêm "Bản vẽ"): sửa dòng `NhomAnh` và `NhomPDF` trong sheet **CauHinh** (cách nhau bằng dấu `;`).

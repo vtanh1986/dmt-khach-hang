@@ -66,7 +66,7 @@ const DEFAULT_CONFIG = [
   ['SoNgayDangNhap', '30', 'Số ngày giữ đăng nhập trên mỗi thiết bị'],
   ['ChuKyDongBo', '10', 'Số giây giữa 2 lần app tự kiểm tra dữ liệu mới khi đang dùng (tối thiểu 5). Để lâu không thao tác app tự hỏi thưa hơn (30 giây, rồi 1 phút)'],
   ['NhomAnh', 'Mái nhà / mặt bằng;Hóa đơn tiền điện;Công tơ / tủ điện;Nghiệm thu / bàn giao;Khác', 'Loại ảnh của khách hàng'],
-  ['NhomPDF', 'Báo giá;Hợp đồng;Khác', 'Loại tài liệu PDF của khách hàng']
+  ['NhomPDF', 'Báo giá;Hợp đồng;Bản vẽ;Khác', 'Loại tài liệu PDF của khách hàng']
 ];
 
 // Client ID Google (OAuth "Web application") dùng cho nút "Đăng nhập bằng Google".
