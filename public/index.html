@@ -103,6 +103,7 @@
   .cust .r1{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
   .cust .nm{font-weight:700}
   .cust .r2,.cust .r3{font-size:13px;color:var(--muted);margin-top:3px}
+  .cust .r2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} /* địa chỉ dài: cắt gọn 1 dòng */
   .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--sun-l);color:var(--sun-d)}
   .badge.ok{background:var(--green-l);color:var(--green)}
   .badge.bad{background:var(--red-l);color:var(--red)}
@@ -844,7 +845,7 @@ function custCard(c) {
     var lbl = c.NgayLienHeTiep < t ? 'Quá hạn ' : (c.NgayLienHeTiep === t ? 'Hôm nay ' : 'Hẹn ');
     due = '<span class="due ' + cls + '">⏰ ' + lbl + fmtDate(c.NgayLienHeTiep) + '</span>';
   }
-  var place = c.TinhThanh || c.DiaChi || '';
+  var place = c.DiaChi || c.TinhThanh || ''; // ưu tiên địa chỉ; chưa có địa chỉ thì hiện tỉnh/thành
   return '<div class="card cust" data-act="open" data-id="' + esc(c.MaKH) + '">' +
     '<div class="r1"><div class="nm">' + (c._pending ? '⏳ ' : '') + (c.LoaiKH === BIZ ? '🏭 ' : '🏠 ') + esc(custName(c)) + '</div>' +
     '<span>' + (isNewForMe(c) ? '<span class="badge new">MỚI</span> ' : '') + '<span class="badge ' + stageClass(c.GiaiDoan) + '">' + esc(c.GiaiDoan) + '</span></span></div>' +
