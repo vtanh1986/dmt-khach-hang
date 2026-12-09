@@ -50,7 +50,7 @@ App gồm 2 phần:
 - Chỉ chia sẻ file Google Sheet gốc cho quản lý.
 
 ## Ảnh & file PDF của khách (Google Drive)
-- Mỗi khách: tối đa **5 ảnh** + **3 file PDF** (mỗi file ≤ 10 MB). Ảnh được nén trên điện thoại (cạnh dài 1600px) trước khi gửi.
+- Mỗi khách: tối đa **5 ảnh** + **3 file PDF** (mỗi file ≤ 20 MB). Ảnh được nén trên điện thoại (cạnh dài 1600px) trước khi gửi.
 - File nằm trong thư mục Drive **"Solar Sông Lam – Tệp khách hàng"** của tài khoản chạy Apps Script, mỗi khách 1 thư mục con. Danh sách file ở sheet **TepDinhKem**.
 - Thay / xóa file, xóa khách → file vào **Thùng rác Google Drive**, Google tự xóa hẳn sau 30 ngày (khôi phục được trong thời gian đó).
 - Lần đầu bật tính năng: dán Code.gs mới → chọn hàm **setupFiles** → bấm **Chạy** → **Cho phép** quyền Google Drive → rồi **Triển khai → Quản lý bản triển khai → ✏️ → Phiên bản mới → Triển khai**.

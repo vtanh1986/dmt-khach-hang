@@ -1461,7 +1461,7 @@ function renderDetail() {
 /* ============================================================
    ẢNH & PDF CỦA KHÁCH: tối đa 5 ảnh + 1 PDF. Ảnh được nén trên máy trước khi gửi.
    ============================================================ */
-var FILE_MAX_IMG = 5, FILE_MAX_PDF = 3, PDF_MAX = 10 * 1024 * 1024;
+var FILE_MAX_IMG = 5, FILE_MAX_PDF = 3, PDF_MAX = 20 * 1024 * 1024;
 S.files = {};
 /* Kho trên máy (IndexedDB): danh sách + ảnh nhỏ của từng khách, ảnh/PDF đã mở.
    Mã file không bao giờ đổi (thay file = mã mới) nên bản lưu trên máy luôn đúng. */
@@ -1537,7 +1537,7 @@ function filesHtml(c) {
       '<div class="muted">' + (f._up ? '⏳ Đang tải lên… ' + (f._pct ? f._pct + '%' : '') : fmtSize(f.KichThuoc) + ' · ' + esc(fmtDate(f.NgayTai))) + '</div></div>' +
       (f._up ? '' : '<button class="btn sm" data-act="viewFile" data-id="' + esc(f.MaTep) + '">Xem</button><button class="btn sm" data-act="replPdf" data-id="' + esc(f.MaTep) + '" title="Thay file PDF này">🔄</button><button class="btn sm" data-act="delFile" data-id="' + esc(f.MaTep) + '" title="Xóa">🗑️</button>') + '</div>';
   }).join('');
-  if (pdfs.length < FILE_MAX_PDF) pdf += '<div class="fpdf add" data-act="addPdf">📄 ' + (pdfs.length ? 'Thêm file PDF (còn ' + (FILE_MAX_PDF - pdfs.length) + ')' : 'Tải file PDF (báo giá, hợp đồng…)') + ' – tối đa 10 MB/file</div>';
+  if (pdfs.length < FILE_MAX_PDF) pdf += '<div class="fpdf add" data-act="addPdf">📄 ' + (pdfs.length ? 'Thêm file PDF (còn ' + (FILE_MAX_PDF - pdfs.length) + ')' : 'Tải file PDF (báo giá, hợp đồng…)') + ' – tối đa 20 MB/file</div>';
   return '<div class="card files">' + head + '<span class="muted small">Ảnh ' + imgs.length + '/' + FILE_MAX_IMG + ' · PDF ' + pdfs.length + '/' + FILE_MAX_PDF + '</span></div>' +
     '<div class="fgrid">' + tiles + '</div>' + pdf + '</div>';
 }
@@ -1651,7 +1651,7 @@ function uploadImage(ma, file, nhom, replaceId) {
 }
 function uploadPdf(ma, file, nhom, replaceId) {
   if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) { toast('Chỉ nhận file PDF', 'err'); return; }
-  if (file.size > PDF_MAX) { toast('File PDF quá lớn (' + fmtSize(file.size) + '). Tối đa 10 MB.', 'err'); return; }
+  if (file.size > PDF_MAX) { toast('File PDF quá lớn (' + fmtSize(file.size) + '). Tối đa 20 MB.', 'err'); return; }
   var tmpId = 'UP' + (++upSeq);
   var rd = new FileReader();
   rd.onload = function () {

@@ -1229,7 +1229,7 @@ function escHtml_(s) {
 const MAX_IMG = 5;
 const MAX_PDF = 3;
 const IMG_MAX_BYTES = 5 * 1024 * 1024;
-const PDF_MAX_BYTES = 10 * 1024 * 1024;
+const PDF_MAX_BYTES = 20 * 1024 * 1024;
 const THUMB_MAX_BYTES = 300 * 1024;
 const FILES_ROOT_NAME = 'Solar Sông Lam – Tệp khách hàng';
 
@@ -1357,7 +1357,7 @@ function uploadFile_(user, d) {
   if (!bytes || !bytes.length) throw new Error('File trống.');
   if (loai === 'img' && bytes.length > IMG_MAX_BYTES) throw new Error('Ảnh quá lớn (tối đa 5 MB).');
   if (loai === 'pdf') {
-    if (bytes.length > PDF_MAX_BYTES) throw new Error('File PDF quá lớn (tối đa 10 MB).');
+    if (bytes.length > PDF_MAX_BYTES) throw new Error('File PDF quá lớn (tối đa 20 MB).');
     if (!(bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70)) throw new Error('File không phải PDF.');
   }
   // Giới hạn số ảnh được kiểm tra khi ghi (bên dưới); trên app cũng đã chặn trước
