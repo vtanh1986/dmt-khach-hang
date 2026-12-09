@@ -2205,6 +2205,8 @@ function mapList() {
   var f = MAP.filter;
   return S.customers.filter(function (c) {
     if (f.stage && !stageMatch(c, f.stage)) return false;
+    // Khách "Từ chối" không hiện trên bản đồ (trừ khi chọn lọc đúng giai đoạn Từ chối)
+    if (!f.stage && isRejected(c)) return false;
     if (f.type && c.LoaiKH !== f.type) return false;
     if (f.staff && String(c.NhanVienPhuTrach).toLowerCase() !== f.staff) return false;
     return true;
@@ -2212,7 +2214,7 @@ function mapList() {
 }
 function renderMap() {
   var f = MAP.filter, admin = S.user.role === 'admin';
-  var legend = [['early', 'Mới / đã tư vấn'], ['', 'Đang chăm sóc'], ['ok', 'Đã chốt'], ['wait', 'Tạm hoãn'], ['bad', 'Từ chối']]
+  var legend = [['early', 'Mới / đã tư vấn'], ['', 'Đang chăm sóc'], ['ok', 'Đã chốt'], ['wait', 'Tạm hoãn']].concat(f.stage === rejectStage() ? [['bad', 'Từ chối']] : [])
     .map(function (x) { return '<span class="lg"><i class="pin ' + x[0] + '"></i>' + x[1] + '</span>'; }).join('');
   $('view').innerHTML =
     '<div class="map-bar"><div class="frow">' +
@@ -2329,8 +2331,10 @@ function drawMarkers(fit) {
   MAP.map.addLayer(MAP.layer);
   if (fit && pts.length) MAP.map.fitBounds(pts, { padding: [40, 40], maxZoom: 16 });
   var noLoc = list.length - withLoc.length;
+  var hidRej = MAP.filter.stage ? 0 : S.customers.filter(function (c) { return isRejected(c) && hasLoc(c); }).length;
   $('mapInfo').innerHTML = 'Đang hiện <b>' + withLoc.length + '</b> khách có vị trí' +
-    (noLoc ? ' · <a href="#" data-act="showNoLoc">' + noLoc + ' khách chưa có vị trí</a>' : '');
+    (noLoc ? ' · <a href="#" data-act="showNoLoc">' + noLoc + ' khách chưa có vị trí</a>' : '') +
+    (hidRej ? ' · <span class="muted">đã ẩn ' + hidRej + ' khách Từ chối</span>' : '');
 }
 function locateMe() {
   if (!MAP.map) return;
