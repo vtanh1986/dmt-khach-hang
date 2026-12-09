@@ -1174,8 +1174,9 @@ function renderListItems() {
     }
     return true;
   }).sort(function (a, b) {
-    // Khách "Từ chối" luôn nằm cuối danh sách; trong từng nhóm, khách mới cập nhật lên trước
-    var ra = isRejected(a) ? 1 : 0, rb = isRejected(b) ? 1 : 0;
+    // Thứ tự nhóm: khách đang làm việc → "Tạm hoãn" → "Từ chối" (cuối cùng); trong từng nhóm, khách mới cập nhật lên trước
+    var grp = function (c) { return isRejected(c) ? 2 : stageClass(c.GiaiDoan) === 'wait' ? 1 : 0; };
+    var ra = grp(a), rb = grp(b);
     return ra - rb || String(b.NgayCapNhat).localeCompare(String(a.NgayCapNhat)) || (Number(b.CapNhatMs) || 0) - (Number(a.CapNhatMs) || 0);
   });
   $('fCount').textContent = list.length + ' khách hàng';
