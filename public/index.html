@@ -537,6 +537,7 @@ function stageClass(st) {
   var idx = (c.GiaiDoan || []).indexOf(st);
   return idx >= 0 && idx < 2 ? 'early' : '';
 }
+function isRejected(c) { return stageClass(c.GiaiDoan) === 'bad' || c.GiaiDoan === rejectStage(); }
 function isCaring(c) { return !isClosed(c.GiaiDoan) && !isWon(c.GiaiDoan) && stageClass(c.GiaiDoan) !== 'wait'; }
 function stageMatch(c, st) { return st === '@care' ? isCaring(c) : st === '@won' ? isWon(c.GiaiDoan) : c.GiaiDoan === st; }
 function isClosed(st) { return (S.cfg.GiaiDoanKetThuc || []).indexOf(st) >= 0; }
@@ -1172,7 +1173,11 @@ function renderListItems() {
       if (hay.indexOf(q) < 0 && !phoneHit) return false;
     }
     return true;
-  }).sort(function (a, b) { return String(b.NgayCapNhat).localeCompare(String(a.NgayCapNhat)); });
+  }).sort(function (a, b) {
+    // Khách "Từ chối" luôn nằm cuối danh sách; trong từng nhóm, khách mới cập nhật lên trước
+    var ra = isRejected(a) ? 1 : 0, rb = isRejected(b) ? 1 : 0;
+    return ra - rb || String(b.NgayCapNhat).localeCompare(String(a.NgayCapNhat)) || (Number(b.CapNhatMs) || 0) - (Number(a.CapNhatMs) || 0);
+  });
   $('fCount').textContent = list.length + ' khách hàng';
   $('listBox').innerHTML = list.length ? '<div class="cards grid">' + list.map(custCard).join('') + '</div>' :
     '<div class="empty">Không có khách hàng phù hợp.<br><br><button class="btn primary" data-act="tab" data-tab="new">+ Thêm khách hàng</button></div>';
