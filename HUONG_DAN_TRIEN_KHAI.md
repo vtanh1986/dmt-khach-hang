@@ -69,3 +69,15 @@ App gồm 2 phần:
 - File lưu trong thư mục Drive **"Solar Sông Lam – Thư viện"**, mỗi danh mục một thư mục con. Danh sách nằm ở sheet **ThuVien** (tự tạo).
 - Sửa danh mục ở sheet **CauHinh**, dòng **DanhMucThuVien** (các mục cách nhau bằng dấu `;`).
 - Trên điện thoại: **Báo cáo** và **Quản trị** nằm trong nút **☰ Khác** ở thanh dưới.
+
+## Lưu trữ dữ liệu cũ
+- **Quản trị → 🗄️ Lưu trữ dữ liệu cũ**: chuyển khách cũ sang file Google Sheet riêng **"Solar Sông Lam – Lưu trữ"** (tự tạo trong Drive của bạn), kèm toàn bộ ghi chép và danh sách tệp. Ảnh / PDF / video vẫn nằm nguyên trên Drive.
+- Điều kiện mặc định: khách ở giai đoạn **Tạm hoãn** hoặc **Từ chối**, **12 tháng** không có cập nhật, không còn lịch hẹn sắp tới. Sửa trong sheet **CauHinh**: dòng **LuuTruGiaiDoan** (muốn lưu trữ cả khách đã xong thì thêm `;Đã bàn giao`) và **LuuTruSauThang**.
+- **Báo cáo không đổi số**: sheet **ThongKeLuuTru** giữ vài cột của khách đã lưu trữ để Báo cáo vẫn tính đủ.
+- **Khôi phục**: Quản trị → "Xem / khôi phục khách đã lưu trữ" → ↩️ Khôi phục. Khách về lại kèm toàn bộ ghi chép.
+- **Tự động hằng tháng**: tích ô "Tự lưu trữ hằng tháng" (chạy 2 giờ sáng ngày 1). Lần đầu bật, Google có thể hỏi quyền chạy theo lịch — bấm cho phép.
+
+## Dùng khi mất sóng
+- App mở được khi mất mạng (sau khi đã mở ít nhất 1 lần có mạng). Vẫn xem khách, thêm / sửa khách và ghi chép được; các thay đổi nằm trong hàng chờ trên máy và **tự gửi khi có mạng** (đóng app rồi mở lại vẫn còn).
+- Dải báo phía dưới màn hình cho biết đang mất mạng và còn bao nhiêu thay đổi chờ gửi.
+- Ảnh, video, PDF, Thư viện và bản đồ vệ tinh vẫn cần có mạng.

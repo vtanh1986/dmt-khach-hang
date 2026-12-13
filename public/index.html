@@ -81,6 +81,13 @@
   /* Điện thoại / máy tính bảng: Báo cáo + Quản trị gom vào nút ☰ Khác; máy tính: hiện đủ ở menu trái */
   .tabbar .deskonly{display:none}
   @media (min-width:1024px){ .tabbar .deskonly{display:flex} .tabbar .deskonly.hidden{display:none} .tabbar .mobonly{display:none} }
+  /* Dải báo mất mạng / đang gửi: nằm ngay trên thanh menu dưới (điện thoại), đáy màn hình (máy tính) */
+  .netbar{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));z-index:25;background:#1e3a8a;color:#fff;font-size:13px;padding:7px 12px;text-align:center;line-height:1.35;box-shadow:0 -2px 8px rgba(0,0,0,.12)}
+  .netbar.off{background:#7c2d12}
+  @media (min-width:1024px){ .netbar{bottom:0;left:var(--side)} }
+  .arch-stat{display:flex;gap:10px;margin:8px 0}
+  .arch-stat div{flex:1;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+  .arch-stat b{display:block;font-size:22px} .arch-stat span{color:var(--muted)}
   .more-list .btn{justify-content:flex-start;gap:10px;font-size:15px;padding:12px 14px;margin-bottom:8px}
   /* Thư viện */
   .lib-bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;align-items:center}
@@ -322,7 +329,8 @@
   @media (hover:hover){ .cust:hover{border-color:#fcd34d;box-shadow:0 2px 10px rgba(180,83,9,.08)} .btn:hover{filter:brightness(.97)} }
   header .in{padding-left:max(12px, env(safe-area-inset-left));padding-right:max(12px, env(safe-area-inset-right))}
   .wrap{padding-left:max(12px, env(safe-area-inset-left));padding-right:max(12px, env(safe-area-inset-right))}
-  .savebar{bottom:calc(64px + env(safe-area-inset-bottom))}
+  .savebar{bottom:calc(64px + env(safe-area-inset-bottom) + var(--nb, 0px))}
+  #view{margin-bottom:var(--nb, 0px)}
   #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
 
   /* Điện thoại: ẩn tên người dùng ở thanh trên để tiêu đề hiện đủ */
@@ -389,7 +397,7 @@
     .tl-title{margin-top:14px}
     .form-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
     .form-cols .fieldset{margin-bottom:12px}
-    .savebar{bottom:0;max-width:520px;margin-left:auto}
+    .savebar{bottom:var(--nb, 0px);max-width:520px;margin-left:auto}
     #toast{bottom:28px;left:calc(50% + var(--side) / 2)}
     .back{display:inline-flex}
     h2{font-size:21px}
@@ -441,6 +449,7 @@
 
 <!-- ========== ỨNG DỤNG ========== -->
 <div id="app" class="hidden">
+  <div id="netBar" class="netbar hidden"></div>
   <header><div class="in">
     <div class="brand"><img src="favicon.png?v=2" alt="" class="brand-ic"><span id="brandName"></span></div>
     <div class="who"><b id="whoName"></b> <span id="whoRole"></span><br><span id="whoDate"></span></div>
@@ -526,9 +535,13 @@ function run(fn) {
     redirect: 'follow'
   }).then(function (r) {
     if (!r.ok) throw new Error('Máy chủ báo lỗi (' + r.status + '). Vui lòng thử lại.');
+    if (OB.netDown) { OB.netDown = false; obBanner(); setTimeout(obFlush, 0); }
     return r.text();
   }, function () {
-    throw new Error('Không kết nối được máy chủ. Kiểm tra mạng, hoặc Apps Script chưa triển khai với quyền "Bất kỳ ai".');
+    var off = navigator.onLine === false;
+    var e = new Error(off ? 'Đang mất mạng — cần có mạng để làm việc này.' : 'Không kết nối được máy chủ. Kiểm tra mạng, hoặc Apps Script chưa triển khai với quyền "Bất kỳ ai".');
+    e.net = true; OB.netDown = true; obBanner();
+    throw e;
   }).then(function (t) {
     var j;
     try { j = JSON.parse(t); } catch (e) { throw new Error('Máy chủ trả về dữ liệu không hợp lệ. Kiểm tra lại link API và quyền "Bất kỳ ai".'); }
@@ -538,9 +551,16 @@ function run(fn) {
 }
 function call(action, data, opts) {
   var silent = !!(opts && opts.silent), bg = !!(opts && opts.bg); // bg: chạy ngầm, không hiện thanh tải
+  var tmp = opts && opts.tmp;
+  if (OUTBOX_ACTIONS[action]) {
+    // Mã lệnh: gửi lại khi mạng chập chờn thì máy chủ nhận ra, không lưu 2 lần
+    data = Object.assign({ _qid: newQid() }, data || {});
+    if (obActive()) return obAdd(action, data, tmp); // đang mất mạng / còn lệnh chờ: xếp hàng để giữ đúng thứ tự
+  }
   if (!bg) loading(true, silent);
   return run('api', S.token, action, data || {}).then(function (res) { if (!bg) loading(false, silent); if (APPLIED_LOCALLY[action]) noteVer(res); return res; }, function (e) {
     if (!bg) loading(false, silent);
+    if (OUTBOX_ACTIONS[action] && e && e.net) return obAdd(action, data, tmp); // mất mạng giữa chừng: giữ lại, có mạng tự gửi
     if (errMsg(e).indexOf('AUTH_REQUIRED') >= 0) { forceLogout('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.'); }
     throw e;
   });
@@ -552,19 +572,105 @@ function noteVer(res) {
 }
 function safe(p) { return p.catch(function (e) { var m = errMsg(e); if (m.indexOf('AUTH_REQUIRED') < 0) toast(m, 'err'); }); }
 
-/* ---- Bộ nhớ đệm trên máy: mở app là thấy dữ liệu ngay, rồi cập nhật nền ---- */
-var CACHE_KEY = 'sunCRM_cache_v1';
-function saveCache() {
-  if (!S.user) return;
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ email: S.user.email, at: Date.now(),
-      data: { user: S.user, cfg: S.cfg, users: S.users, customers: S.customers.filter(function (c) { return !/^TMP/.test(c.MaKH); }), logs: S.logs, v: S.ver, fv: S.fv, logRow: S.logRow } }));
-  } catch (e) { /* bộ nhớ đầy hoặc bị chặn: bỏ qua */ }
+/* ---- Dùng khi mất sóng: thêm / sửa khách, ghi chép được lưu vào hàng chờ trên máy (IndexedDB),
+   có mạng là tự gửi lần lượt đúng thứ tự. Đóng app rồi mở lại vẫn còn. ---- */
+var OUTBOX_ACTIONS = { saveCustomer: 1, addLog: 1, acceptCustomer: 1 };
+var OB = { items: [], waits: {}, busy: false, netDown: false, failedTmp: {}, timer: null };
+function newQid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function obActive() { return OB.items.length > 0 || OB.netDown || navigator.onLine === false; }
+function obSave() { IDB.put('outbox:v1', { items: OB.items, idMap: S.idMap || {} }); obBanner(); }
+function obLoad() {
+  return IDB.get('outbox:v1').then(function (v) {
+    if (v && v.items) { OB.items = v.items.concat(OB.items.filter(function (x) { return !v.items.some(function (y) { return y.id === x.id; }); })); S.idMap = Object.assign({}, v.idMap || {}, S.idMap || {}); }
+    obBanner(); obFlush();
+  });
 }
+function obAdd(action, data, tmp) {
+  var it = { id: data._qid || newQid(), action: action, data: data, tmp: tmp || '', at: Date.now() };
+  OB.items.push(it); obSave();
+  return new Promise(function (res, rej) { OB.waits[it.id] = { res: res, rej: rej }; obKick(1500); });
+}
+function obKick(ms) { clearTimeout(OB.timer); if (OB.items.length) OB.timer = setTimeout(obFlush, ms == null ? 15000 : ms); }
+function obFlush() {
+  if (OB.busy || !OB.items.length || !S.token || navigator.onLine === false) { if (OB.items.length) obKick(); return; }
+  var it = OB.items[0], d = Object.assign({}, it.data);
+  if (d.MaKH && /^TMP/.test(d.MaKH)) {
+    var real = (S.idMap || {})[d.MaKH];
+    if (!real) {
+      // Lệnh tạo khách còn nằm phía sau (mất mạng đúng lúc đang tạo): đưa lên trước
+      var pi = OB.items.findIndex(function (x) { return x.tmp === d.MaKH; });
+      if (pi > 0) { OB.items.unshift(OB.items.splice(pi, 1)[0]); obSave(); return obFlush(); }
+      return obDone(it, null, OB.failedTmp[d.MaKH] ? PARENT_FAILED : new Error('Khách hàng tạm ' + d.MaKH + ' chưa được tạo.'));
+    }
+    d.MaKH = real;
+  }
+  OB.busy = true; obBanner();
+  run('api', S.token, it.action, d).then(function (res) {
+    OB.busy = false;
+    if (it.tmp && res && res.customer) { S.idMap = S.idMap || {}; S.idMap[it.tmp] = res.customer.MaKH; }
+    noteVer(res);
+    obDone(it, res, null);
+  }, function (e) {
+    OB.busy = false;
+    if (e && e.net) { obBanner(); obKick(); return; } // vẫn chưa có mạng: thử lại sau
+    if (errMsg(e).indexOf('AUTH_REQUIRED') >= 0) { forceLogout('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.'); return; }
+    if (it.tmp) OB.failedTmp[it.tmp] = 1;
+    obDone(it, null, e);
+  });
+}
+function obDone(it, res, err) {
+  OB.items = OB.items.filter(function (x) { return x !== it; }); obSave();
+  var w = OB.waits[it.id]; delete OB.waits[it.id];
+  if (w) { if (err) w.rej(err); else w.res(res); }
+  else if (err && !isParentFail(err)) toast('Một thay đổi lúc mất mạng không lưu được: ' + errMsg(err), 'err');
+  if (OB.items.length) setTimeout(obFlush, 0);
+  else { S.lastFull = 0; setTimeout(function () { if (!S.pendingSaves) syncNow(); }, 300); } // gửi hết: tải lại cho khớp máy chủ
+}
+function obBanner() {
+  var el = $('netBar'); if (!el) return;
+  var n = OB.items.length, off = navigator.onLine === false || OB.netDown;
+  el.className = 'netbar' + (off ? ' off' : '') + (!off && !n ? ' hidden' : '');
+  el.textContent = off ? '📶 Đang mất mạng — vẫn xem khách và ghi chép được' + (n ? '. ' + n + ' thay đổi sẽ tự gửi khi có mạng.' : '.') +
+    ' Ảnh / video / PDF cần có mạng.' : n ? '⏳ Đang gửi ' + n + ' thay đổi lên máy chủ…' : '';
+  // Đẩy nút Lưu / cuối trang lên trên dải báo để không bị che
+  document.documentElement.style.setProperty('--nb', el.classList.contains('hidden') ? '0px' : el.offsetHeight + 'px');
+}
+window.addEventListener('online', function () { OB.netDown = false; obBanner(); obFlush(); if (S.token) syncNow(); });
+window.addEventListener('offline', function () { obBanner(); });
+// Lệnh cho 1 khách: còn hàng chờ thì xếp ngay vào hàng chờ (kể cả khách mới tạo lúc mất mạng, mã tạm TMP…);
+// bình thường thì chờ các lệnh trước của khách đó xong rồi gửi với mã thật
+function opFor(key, action, data, opts) {
+  if (obActive()) return call(action, Object.assign({}, data, { MaKH: (S.idMap || {})[key] || key }), opts);
+  return afterOps(key).then(function (realMa) { return call(action, Object.assign({}, data, { MaKH: realMa }), opts); });
+}
+
+/* ---- Bộ nhớ đệm trên máy: mở app là thấy dữ liệu ngay, rồi cập nhật nền ---- */
+/* Lưu trong IndexedDB (chứa được hàng trăm MB) thay cho localStorage (chỉ ~5 MB — vỡ khi > ~2.500 khách).
+   Gom nhiều lần lưu liền nhau thành 1 lần ghi. */
+var CACHE_KEY = 'sunCRM_cache_v1', BOOT_KEY = 'boot:v2', cacheTimer = null;
+function saveCacheNow() {
+  clearTimeout(cacheTimer); cacheTimer = null;
+  if (!S.user) return Promise.resolve();
+  return IDB.put(BOOT_KEY, { email: S.user.email, at: Date.now(),
+    data: { user: S.user, cfg: S.cfg, users: S.users, customers: S.customers.filter(function (c) { return !/^TMP/.test(c.MaKH) || OB.items.some(function (x) { return x.tmp === c.MaKH; }); }),
+      logs: S.logs, logMore: S.logMore || {}, arch: S.arch ? { k: S.arch.k, rows: S.arch.rows } : null, v: S.ver, fv: S.fv, logRow: S.logRow } });
+}
+function saveCache() { clearTimeout(cacheTimer); cacheTimer = setTimeout(saveCacheNow, 400); }
+// Đóng app / chuyển sang ứng dụng khác: ghi ngay, không chờ
+document.addEventListener('visibilitychange', function () { if (document.hidden && cacheTimer) saveCacheNow(); });
 function loadCache() {
-  try { var c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); return c && c.data && c.data.user ? c : null; } catch (e) { return null; }
+  return IDB.get(BOOT_KEY).then(function (c) {
+    if (c && c.data && c.data.user) return c;
+    // Bản cũ trong localStorage: chuyển sang IndexedDB rồi xóa để giải phóng chỗ
+    try {
+      var o = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      localStorage.removeItem(CACHE_KEY);
+      return o && o.data && o.data.user ? o : null;
+    } catch (e) { return null; }
+  });
 }
 function clearCache() {
+  clearTimeout(cacheTimer);
   try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
   try { S.files = {}; if (window.IDB) IDB.clear(); } catch (e) {} // ảnh/PDF đã lưu trên máy này
 }
@@ -701,6 +807,10 @@ function logout() {
 function applyBoot(res) {
   S.user = res.user; S.cfg = res.cfg; S.users = res.users; S.customers = res.customers;
   S.logs = res.logs || S.logs || {};
+  S.logMore = res.logMore || {}; // khách có > 5 ghi chép: số ghi chép đầy đủ (tải thêm khi mở)
+  if (res.arch !== undefined) S.arch = res.arch;
+  // Khách chưa có ghi chép nào: coi như đã có đủ lịch sử (mở ra không phải hỏi máy chủ)
+  if (res.logMore) (res.customers || []).forEach(function (c) { if (!S.logs[c.MaKH]) S.logs[c.MaKH] = []; });
   S.ver = res.v ? String(res.v) : ''; S.fv = res.fv ? String(res.fv) : ''; S.logRow = Number(res.logRow) || 0;
   if (res.lv != null) libSeen(res.lv);
   S.lastSync = Date.now();
@@ -713,13 +823,19 @@ function applyBoot(res) {
   saveCache();
 }
 function startApp() {
-  var cached = loadCache();
-  if (cached) {
-    // Hiện ngay dữ liệu đã lưu trên máy, rồi cập nhật từ máy chủ ở nền
-    applyBoot(cached.data); S.lastSync = 0;
-    setTab('today');
-    return syncNow();
-  }
+  obLoad();
+  return loadCache().then(function (cached) {
+    if (cached && S.token) {
+      if (cached.data.customers.some(function (c) { return /^TMP/.test(c.MaKH); })) cached.data.customers.forEach(function (c) { if (/^TMP/.test(c.MaKH)) c._pending = true; });
+      // Hiện ngay dữ liệu đã lưu trên máy, rồi cập nhật từ máy chủ ở nền
+      applyBoot(cached.data); S.lastSync = 0;
+      setTab('today');
+      return syncNow();
+    }
+    return bootFromServer();
+  });
+}
+function bootFromServer() {
   return call('bootstrap').then(function (res) {
     applyBoot(res); setTab('today');
   }).catch(function (e) {
@@ -729,7 +845,7 @@ function startApp() {
 }
 var syncing = false;
 function syncNow() {
-  if (syncing || !S.token || S.pendingSaves > 0) return Promise.resolve();
+  if (syncing || !S.token || S.pendingSaves > 0 || OB.items.length || navigator.onLine === false) return Promise.resolve();
   syncing = true;
   var useSync = !S.noSync;
   // Lưới an toàn: 10 phút tải đầy đủ 1 lần (phòng khi Sheet bị thay đổi bằng cách khác)
@@ -741,7 +857,9 @@ function syncNow() {
     if (S.pendingSaves > 0) return; // đang lưu dở: để lượt sau
     if (res && res.same) { S.lastSync = Date.now(); return; }
     // Giữ lại khách vừa tạo còn đang lưu
-    var tmp = S.customers.filter(function (c) { return /^TMP/.test(c.MaKH); });
+    var tmp = S.customers.filter(function (c) {
+      return /^TMP/.test(c.MaKH) && !(S.idMap || {})[c.MaKH] && (OB.items.some(function (x) { return x.tmp === c.MaKH; }) || (S.qn || {})[c.MaKH] > 0);
+    });
     var before = myNewList().map(function (c) { return c.MaKH; });
     if (res && res.delta) {
       var changed = (res.customers || []).length || (res.removed || []).length || (res.logs || []).length;
@@ -762,6 +880,7 @@ function syncNow() {
     var m = errMsg(e);
     // Máy chủ chưa cập nhật Code.gs mới: dùng cách cũ
     if (useSync && m.indexOf('Thao tác không hợp lệ') >= 0) { S.noSync = true; return syncNow(); }
+    if (e && e.net) return; // mất mạng: đã có dải báo phía trên
     if (m.indexOf('AUTH_REQUIRED') < 0 && Date.now() - (S.lastSyncErr || 0) > 120000) {
       S.lastSyncErr = Date.now(); toast('Chưa cập nhật được dữ liệu mới: ' + m, 'err');
     }
@@ -775,8 +894,9 @@ function applyDelta(res) {
   if (res.removed && res.removed.length) S.customers = S.customers.filter(function (c) { return res.removed.indexOf(c.MaKH) < 0; });
   (res.logs || []).forEach(function (l) {
     var arr = S.logs[l.MaKH];
+    if (arr && arr.some(function (x) { return x.MaCS && x.MaCS === l.MaCS; })) return; // đã có (ghi chép của chính mình)
+    careAdd(l);
     if (!arr) return; // chưa từng tải lịch sử khách này: khi mở sẽ tải đầy đủ
-    if (arr.some(function (x) { return x.MaCS && x.MaCS === l.MaCS; })) return;
     arr.unshift(l);
     arr.sort(function (a, b) { return String(b.Ngay).localeCompare(String(a.Ngay)) || String(b.MaCS).localeCompare(String(a.MaCS)); });
   });
@@ -834,7 +954,7 @@ window.addEventListener('online', syncOnReturn);
    ĐIỀU HƯỚNG
    ============================================================ */
 function setTab(t) {
-  S.tab = t; S.view = null;
+  S.tab = t; S.view = null; S.listN = LIST_PAGE;
   if (t === 'new') { S.tab = 'list'; openForm(null); return; }
   render();
 }
@@ -944,9 +1064,40 @@ function chotDate(c) {
   (S.logs[c.MaKH] || []).forEach(function (l) { if (isWon(l.GiaiDoanSau) && (!best || d10(l.Ngay) < best)) best = d10(l.Ngay); });
   return best || d10(c.NgayCapNhat) || d10(c.NgayTao);
 }
+// Khách đã lưu trữ (bản rút gọn từ máy chủ) — vẫn được tính trong Báo cáo
+function archList() {
+  var a = S.arch; if (!a || !a.rows) return [];
+  if (a._list) return a._list;
+  a._list = a.rows.map(function (r) { var o = { _arch: true }; a.k.forEach(function (k, i) { o[k] = r[i]; }); o.HoTen = o.TenDoanhNghiep = o.TenHienThi; return o; });
+  return a._list;
+}
 function rptCustomers() {
   var st = S.user.role === 'admin' ? S.rpt.staff : '';
-  return S.customers.filter(function (c) { return !/^TMP/.test(c.MaKH) && (!st || String(c.NhanVienPhuTrach).toLowerCase() === st); });
+  return S.customers.concat(archList()).filter(function (c) { return !/^TMP/.test(c.MaKH) && (!st || String(c.NhanVienPhuTrach).toLowerCase() === st); });
+}
+/* Lượt chăm sóc: dùng bản rút gọn mọi ghi chép (tải riêng khi mở Báo cáo, lưu trên máy) */
+var CARE = { data: null, loading: false };
+function careRows() { return CARE.data && CARE.data.fv === S.fv ? CARE.data.rows : (CARE.data ? CARE.data.rows : null); }
+function loadCare(force) {
+  if (CARE.loading) return;
+  if (!force && CARE.data && CARE.data.fv === S.fv) return;
+  CARE.loading = true;
+  var go = function () {
+    call('careIndex', {}, { silent: true, bg: true }).then(function (r) {
+      CARE.loading = false; CARE.data = { rows: r.rows || [], fv: String(r.fv || S.fv), logRow: S.logRow };
+      IDB.put('care:v1', CARE.data);
+      if (S.tab === 'report' && !S.view) renderReport();
+    }, function () { CARE.loading = false; });
+  };
+  if (CARE.data) go(); else IDB.get('care:v1').then(function (d) {
+    if (d && d.rows) { CARE.data = d; if (S.tab === 'report' && !S.view) renderReport(); }
+    if (!d || d.fv !== S.fv) go(); else CARE.loading = false;
+  });
+}
+// Ghi chép mới qua đồng bộ → cộng thêm vào số liệu lượt chăm sóc đang có
+function careAdd(l) {
+  if (!CARE.data || !l || l.HinhThuc === 'Hệ thống' || !l.MaKH || l._pending) return;
+  CARE.data.rows.push([l.MaKH, String(l.Ngay).slice(0, 10), String(l.NguoiGhi || '').toLowerCase()]);
 }
 function rptCard(id, title, sub, height, wide, extra) {
   return '<div class="rcard' + (wide ? ' wide' : '') + '"><div class="rhd"><div><h3>' + title + '</h3><div class="sub">' + sub + '</div></div>' +
@@ -961,10 +1112,10 @@ function renderReport() {
   var wonIn = list.filter(function (c) { return inR(chotDate(c), r); });
   var newWon = newIn.filter(function (c) { return isWon(c.GiaiDoan); }).length;
   var kwp = wonIn.reduce(function (a, c) { return a + (Number(c.CongSuatDuKien_kWp) || 0); }, 0);
-  var careIn = 0; Object.keys(S.logs).forEach(function (ma) {
-    if (!ids[ma]) return;
-    (S.logs[ma] || []).forEach(function (l) { if (l.HinhThuc !== 'Hệ thống' && !l._pending && inR(l.Ngay, r)) careIn++; });
-  });
+  loadCare(false);
+  var cr = careRows(), careIn = 0;
+  if (cr) cr.forEach(function (x) { if (ids[x[0]] && inR(x[1], r)) careIn++; });
+  else careIn = '…';
   var late = list.filter(function (c) { return c.NgayLienHeTiep && !isClosed(c.GiaiDoan) && d10(c.NgayLienHeTiep) < t; }).length;
   var periods = [['month', 'Tháng này'], ['lastmonth', 'Tháng trước'], ['quarter', 'Quý này'], ['year', 'Năm nay'], ['custom', 'Tự chọn…']];
   var showStaff = admin && !S.rpt.staff;
@@ -990,7 +1141,8 @@ function renderReport() {
         '<div class="rlegend"><span><i style="background:' + C_BLUE + '"></i>Hộ gia đình ' + homes + '</span><span><i style="background:' + C_ORANGE + '"></i>Doanh nghiệp ' + bizs + '</span></div>' +
         '<div class="rsplit">' + (homes ? '<div style="flex:' + homes + ';background:' + C_BLUE + '">' + hp + '%</div>' : '') + (bizs ? '<div style="flex:' + bizs + ';background:' + C_ORANGE + '">' + (100 - hp) + '%</div>' : '') + '</div>') +
       '</div>' : '<div class="empty">Chưa có khách hàng để làm báo cáo.</div>') +
-    '<div class="rnote">Số lượt chăm sóc tính trên 30 ghi chép gần nhất của mỗi khách đang có trên máy.</div>';
+    '<div class="rnote">' + (cr ? 'Số lượt chăm sóc tính trên toàn bộ ghi chép.' : '⏳ Đang tải số lượt chăm sóc…') +
+    (archList().length ? ' Đã gồm ' + archList().filter(function (c) { return ids[c.MaKH]; }).length + ' khách đã lưu trữ (chỉ tính trong báo cáo, không hiện ở danh sách).' : '') + '</div>';
   var rp = $('rpPeriod'); rp.onchange = function () { S.rpt.period = rp.value; renderReport(); };
   if ($('rpFrom')) { $('rpFrom').onchange = function () { S.rpt.from = this.value; S.rpt.to = $('rpTo').value; renderReport(); }; $('rpTo').onchange = $('rpFrom').onchange; }
   if ($('rpStaff')) $('rpStaff').onchange = function () { S.rpt.staff = this.value; renderReport(); };
@@ -1012,7 +1164,7 @@ function rptData(list, r, newIn, showStaff) {
   var trend = { labels: months.map(function (m) { return 'T' + Number(m.slice(5)) + '/' + m.slice(2, 4); }), news: months.map(function (m) { return nm[m] || 0; }), wons: months.map(function (m) { return wm[m] || 0; }) };
   // 3) nguồn khách
   var src = {}; newIn.forEach(function (c) { var k = c.NguonKhach || 'Chưa rõ'; src[k] = src[k] || { n: 0, w: 0 }; src[k].n++; if (isWon(c.GiaiDoan)) src[k].w++; });
-  var sk = Object.keys(src).sort(function (a, b) { return src[b].n - src[a].n; });
+  var sk = Object.keys(src).sort(function (a, b) { return src[b].n - src[a].n || a.localeCompare(b); });
   var source = { keys: sk, labels: sk.map(function (k) { return k + ' · ' + Math.round(src[k].w / src[k].n * 100) + '%'; }), news: sk.map(function (k) { return src[k].n; }), wons: sk.map(function (k) { return src[k].w; }) };
   // 4) nhân viên
   var staff = null;
@@ -1026,17 +1178,18 @@ function rptData(list, r, newIn, showStaff) {
       if (inR(chotDate(c), r)) x.wons++;
       if (c.NgayLienHeTiep && !isClosed(c.GiaiDoan) && d10(c.NgayLienHeTiep) < t) x.late++;
     });
-    Object.keys(S.logs).forEach(function (ma) { (S.logs[ma] || []).forEach(function (l) { if (l.HinhThuc !== 'Hệ thống' && !l._pending && inR(l.Ngay, r) && l.NguoiGhi) row(l.NguoiGhi).care++; }); });
+    var ids = {}; list.forEach(function (c) { ids[c.MaKH] = 1; });
+    (careRows() || []).forEach(function (x) { if (ids[x[0]] && x[2] && inR(x[1], r)) row(x[2]).care++; });
     staff = Object.keys(rows).map(function (k) { return rows[k]; }).filter(function (x) { return x.own || x.care || x.email; })
       .sort(function (a, b) { return b.wons - a.wons || b.news - a.news || b.own - a.own; });
   }
   // 5) lý do từ chối
   var rj = cnt(list.filter(function (c) { return c.GiaiDoan === rejectStage(); }), function (c) { return c.LyDoTuChoi || 'Không ghi lý do'; });
-  var rk = Object.keys(rj).sort(function (a, b) { return rj[b] - rj[a]; });
+  var rk = Object.keys(rj).sort(function (a, b) { return rj[b] - rj[a] || a.localeCompare(b); });
   var reason = { labels: rk, values: rk.map(function (k) { return rj[k]; }) };
   // 6) tỉnh / thành (8 nơi nhiều nhất + Khác)
   var pv = cnt(list, function (c) { return c.TinhThanh || 'Chưa rõ'; });
-  var pk = Object.keys(pv).sort(function (a, b) { return pv[b] - pv[a]; });
+  var pk = Object.keys(pv).sort(function (a, b) { return pv[b] - pv[a] || a.localeCompare(b); });
   var top = pk.slice(0, 8), rest = pk.slice(8).reduce(function (a, k) { return a + pv[k]; }, 0);
   var prov = { labels: top.concat(rest ? ['Khác'] : []), values: top.map(function (k) { return pv[k]; }).concat(rest ? [rest] : []) };
   return { funnel: funnel, trend: trend, source: source, staff: staff, reason: reason, prov: prov };
@@ -1428,6 +1581,7 @@ function renderList() {
     el.addEventListener(id === 'fQ' ? 'input' : 'change', function () {
       f.q = $('fQ').value; f.stage = $('fStage').value; f.type = $('fType').value; f.sched = $('fSched').value;
       f.staff = $('fStaff') ? $('fStaff').value : '';
+      S.listN = LIST_PAGE; // đổi bộ lọc: hiện lại từ đầu
       renderListItems();
     });
   });
@@ -1464,8 +1618,33 @@ function renderListItems() {
     return ra - rb || String(b.NgayCapNhat).localeCompare(String(a.NgayCapNhat)) || (Number(b.CapNhatMs) || 0) - (Number(a.CapNhatMs) || 0);
   });
   $('fCount').textContent = list.length + ' khách hàng';
-  $('listBox').innerHTML = list.length ? '<div class="cards grid">' + list.map(custCard).join('') + '</div>' :
+  // Hiện dần: vẽ 100 khách đầu, cuộn gần cuối thì vẽ tiếp (danh sách vài nghìn khách vẫn mở tức thì)
+  S.listAll = list;
+  var n = Math.min(list.length, Math.max(LIST_PAGE, S.listN || LIST_PAGE));
+  S.listN = n;
+  $('listBox').innerHTML = list.length ? '<div class="cards grid" id="listCards">' + list.slice(0, n).map(custCard).join('') + '</div>' + listMoreHtml() :
     '<div class="empty">Không có khách hàng phù hợp.<br><br><button class="btn primary" data-act="tab" data-tab="new">+ Thêm khách hàng</button></div>';
+  watchListMore();
+}
+var LIST_PAGE = 100, listObs = null;
+function listMoreHtml() {
+  var left = (S.listAll || []).length - (S.listN || 0);
+  return left > 0 ? '<div id="listMore" class="empty" style="padding:14px"><button class="btn" data-act="listMore">Xem thêm ' + Math.min(left, LIST_PAGE) + ' / còn ' + left + ' khách</button></div>' : '';
+}
+function listMore() {
+  var all = S.listAll || [], box = $('listCards'); if (!box) return;
+  var from = S.listN, to = Math.min(all.length, from + LIST_PAGE);
+  if (to <= from) return;
+  box.insertAdjacentHTML('beforeend', all.slice(from, to).map(custCard).join(''));
+  S.listN = to;
+  var m = $('listMore'); if (m) m.outerHTML = listMoreHtml();
+  watchListMore();
+}
+function watchListMore() {
+  if (listObs) { listObs.disconnect(); listObs = null; }
+  var m = $('listMore'); if (!m || !window.IntersectionObserver) return;
+  listObs = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) listMore(); }, { rootMargin: '600px' });
+  listObs.observe(m);
 }
 
 /* ============================================================
@@ -1498,6 +1677,7 @@ function openCustomer(ma) {
   if (c && S.logs[ma]) {
     // Có sẵn trên máy: hiện ngay, không phải chờ máy chủ
     S.detail = { customer: c, logs: S.logs[ma] }; S.view = 'detail'; render(); scrollTop();
+    if ((S.logMore || {})[ma] > S.logs[ma].length) loadAllLogs(ma);
     return;
   }
   if (c) { S.detail = { customer: c, logs: null }; S.view = 'detail'; render(); scrollTop(); }
@@ -1508,6 +1688,23 @@ function openCustomer(ma) {
     }
   });
   safe(p);
+}
+// Tải toàn bộ lịch sử của 1 khách (lúc đầu app chỉ có 5 ghi chép gần nhất)
+var logsLoadingFor = {};
+function loadAllLogs(ma) {
+  if (logsLoadingFor[ma] || /^TMP/.test(ma)) return;
+  logsLoadingFor[ma] = 1;
+  call('getCustomer', { MaKH: ma }, { silent: true, bg: true }).then(function (res) {
+    delete logsLoadingFor[ma];
+    // Giữ ghi chép vừa thêm trên máy mà máy chủ chưa trả về
+    var mine = (S.logs[ma] || []).filter(function (l) { return l._pending || !l.MaCS; });
+    S.logs[ma] = mine.concat(res.logs || []);
+    delete S.logMore[ma];
+    saveCache();
+    if (S.view === 'detail' && S.detail && S.detail.customer.MaKH === ma && $('modal').classList.contains('hidden')) {
+      S.detail.logs = S.logs[ma]; renderDetail();
+    }
+  }, function () { delete logsLoadingFor[ma]; });
 }
 function upsertLocal(c) {
   var i = S.customers.findIndex(function (x) { return x.MaKH === c.MaKH; });
@@ -1673,10 +1870,8 @@ function saveLocation(ma, lat, lng, confirmDup) {
   };
   refresh(ma);
   S.pendingSaves = (S.pendingSaves || 0) + 1; S.qn = S.qn || {}; S.qn[ma] = (S.qn[ma] || 0) + 1;
-  var p = afterOps(ma).then(function (real) {
-    var d = { MaKH: real, ViDo: lat, KinhDo: lng }; if (confirmDup) d.XacNhanTrung = true;
-    return call('saveCustomer', d, { silent: true });
-  });
+  var dl = { ViDo: lat, KinhDo: lng }; if (confirmDup) dl.XacNhanTrung = true;
+  var p = opFor(ma, 'saveCustomer', dl, { silent: true });
   chainOp(ma, p, function (res) { return res.customer.MaKH; });
   p.then(function (res) {
     S.pendingSaves--; S.qn[ma]--;
@@ -1735,8 +1930,9 @@ function renderDetail() {
     '<div class="card"><div class="kv">' + kv + '</div></div>' +
     filesHtml(c) +
     '</div><div class="detail-side">' +
-    '<h3 class="tl-title">Lịch sử chăm sóc' + (logsLoading ? '' : ' (' + logs.length + ')') + '</h3>' +
+    '<h3 class="tl-title">Lịch sử chăm sóc' + (logsLoading ? '' : ' (' + Math.max(logs.length, (S.logMore || {})[c.MaKH] || 0) + ')') + '</h3>' +
     (logsLoading ? '<div class="empty">Đang tải lịch sử…</div>' : tl ? '<div class="tl">' + tl + '</div>' : '<div class="empty">Chưa có ghi chép nào.</div>') +
+    ((S.logMore || {})[c.MaKH] > logs.length ? '<div class="empty small" id="moreLogs">⏳ Đang tải thêm ' + (S.logMore[c.MaKH] - logs.length) + ' ghi chép cũ…</div>' : '') +
     (admin && !c._pending ? '<button class="btn danger block" data-act="delete">🗑️ Xóa khách hàng này</button>' : '') +
     '</div></div>';
   ensureFiles(c);
@@ -2465,8 +2661,8 @@ function doSave(d) {
   closeModal(); render(); scrollTop();
   S.pendingSaves = (S.pendingSaves || 0) + 1;
   S.qn = S.qn || {}; S.qn[key] = (S.qn[key] || 0) + 1; // số lệnh đang chờ của khách này
-  var p = isNew ? call('saveCustomer', d, { silent: true })
-    : afterOps(key).then(function (realMa) { return call('saveCustomer', Object.assign({}, d, { MaKH: realMa }), { silent: true }); });
+  var p = isNew ? call('saveCustomer', d, { silent: true, tmp: key })
+    : opFor(key, 'saveCustomer', d, { silent: true });
   chainOp(key, p, function (res) { return res.customer.MaKH; });
   p.then(function (res) {
     S.pendingSaves--; S.qn[key]--;
@@ -2613,7 +2809,7 @@ function saveLog() {
   S.detail = { customer: newC, logs: S.logs[ma] }; closeModal(); render();
   S.pendingSaves = (S.pendingSaves || 0) + 1;
   S.qn = S.qn || {}; S.qn[ma] = (S.qn[ma] || 0) + 1;
-  var p = afterOps(ma).then(function (realMa) { return call('addLog', Object.assign({}, d, { MaKH: realMa }), { silent: true }); });
+  var p = opFor(ma, 'addLog', d, { silent: true });
   chainOp(ma, p, function (res) { return res.customer.MaKH; });
   p.then(function (res) {
     S.pendingSaves--; S.qn[ma]--;
@@ -2622,6 +2818,7 @@ function saveLog() {
     // Còn lệnh khác của khách này đang chờ: giữ bản trên máy cho tới lệnh cuối
     upsertLocal(others && keep ? Object.assign({}, res.customer, keep) : res.customer);
     S.logs[real] = res.logs ? res.logs : [res.log].concat((S.logs[real] || S.logs[ma] || []).filter(function (l) { return l !== temp; }));
+    if (res.log) careAdd(res.log);
     saveCache();
     if (S.view === 'detail' && S.detail && (S.detail.customer.MaKH === ma || S.detail.customer.MaKH === real)) {
       S.detail = { customer: S.customers.filter(function (x) { return x.MaKH === real; })[0] || res.customer, logs: S.logs[real] }; renderDetail();
@@ -2841,7 +3038,7 @@ function locateMe() {
    ============================================================ */
 function renderAdmin() {
   $('view').innerHTML = '<h2>⚙️ Quản trị người dùng</h2><div id="userBox" class="muted">Đang tải...</div>';
-  safe(call('listUsers').then(function (users) { S.allUsers = users; drawUsers(); }));
+  safe(call('listUsers').then(function (users) { S.allUsers = users; drawUsers(); if (S.archInfo) drawArch(); loadArchInfo(); }));
 }
 function scanDup() {
   $('dupPairs').innerHTML = '<div class="muted" style="margin-top:10px">Đang kiểm tra…</div>';
@@ -2903,7 +3100,81 @@ function drawUsers() {
     '<h3>🔍 Khách nghi trùng</h3><div class="card small">Tìm các khách có thể bị nhập trùng (cùng SĐT/Zalo, cùng vị trí, cùng địa chỉ, cùng tên ở gần nhau, trùng tên doanh nghiệp). ' +
     'Bấm <b>Giữ khách này</b> để gộp khách còn lại vào: thông tin còn thiếu được bổ sung, toàn bộ lịch sử chăm sóc được chuyển sang.' +
     '<button class="btn block" data-act="scanDup">Kiểm tra khách nghi trùng</button><div id="dupPairs"></div></div>' +
+    '<h3>🗄️ Lưu trữ dữ liệu cũ</h3><div class="card small" id="archBox"><div class="muted">Đang kiểm tra…</div></div>' +
     '<h3>Danh mục</h3><div class="card small">Các danh mục (giai đoạn, nguồn khách, loại mái, lý do từ chối, tên công ty...) sửa trực tiếp trong sheet <b>CauHinh</b> của Google Sheet, các giá trị cách nhau bằng dấu <b>;</b>. Tải lại app để áp dụng.</div>';
+}
+/* ---- Lưu trữ dữ liệu cũ (Quản trị) ---- */
+function loadArchInfo() {
+  call('archiveInfo', {}, { silent: true, bg: true }).then(function (a) { S.archInfo = a; drawArch(); }, function (e) {
+    var b = $('archBox'); if (!b) return;
+    var m = errMsg(e); b.innerHTML = m.indexOf('Thao tác không hợp lệ') >= 0 ? 'Máy chủ chưa cập nhật Code.gs mới nên chưa dùng được Lưu trữ.' : '⚠️ ' + esc(m);
+  });
+}
+function drawArch() {
+  var a = S.archInfo, b = $('archBox'); if (!a || !b) return;
+  b.innerHTML =
+    '<p style="margin:0 0 8px">Chuyển khách <b>' + esc(a.stages.join(', ') || '(chưa chọn giai đoạn)') + '</b> không có cập nhật nào trong <b>' + a.months + ' tháng</b> (trước ' + esc(fmtDate(a.cutoff)) + ') ' +
+    'và không còn lịch hẹn sang file <b>Solar Sông Lam – Lưu trữ</b>, kèm toàn bộ ghi chép. Ảnh / PDF / video vẫn nằm nguyên trên Drive. ' +
+    'Báo cáo vẫn tính đủ các khách này; khôi phục được bất cứ lúc nào.</p>' +
+    '<div class="arch-stat"><div><b>' + a.count + '</b><span>khách đủ điều kiện</span></div><div><b>' + a.archived + '</b><span>khách đã lưu trữ</span></div></div>' +
+    (a.count ? '<div class="muted" style="margin:6px 0">Ví dụ: ' + a.sample.map(esc).join(', ') + (a.count > a.sample.length ? '…' : '') + '</div>' : '') +
+    '<button class="btn primary block" data-act="runArchive"' + (a.count ? '' : ' disabled') + '>🗄️ Lưu trữ ' + a.count + ' khách ngay</button>' +
+    '<label style="display:flex;gap:8px;align-items:center;margin:10px 0 4px;font-weight:600"><input type="checkbox" id="archAuto" style="width:auto"' + (a.auto ? ' checked' : '') + '> Tự lưu trữ hằng tháng (2 giờ sáng ngày 1)</label>' +
+    (a.last ? '<div class="muted">Lần gần nhất: ' + esc(a.last) + '</div>' : '') +
+    '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" style="flex:1" data-act="archSearch">🔎 Xem / khôi phục khách đã lưu trữ</button>' +
+    (a.url ? '<a class="btn" style="flex:1" href="' + esc(a.url) + '" target="_blank" rel="noopener">📄 Mở file lưu trữ</a>' : '') + '</div>' +
+    '<div class="muted" style="margin-top:8px">Đổi điều kiện ở sheet <b>CauHinh</b>: dòng <b>LuuTruGiaiDoan</b> và <b>LuuTruSauThang</b>.</div>';
+  $('archAuto').onchange = function () {
+    var on = this.checked;
+    call('setArchiveAuto', { on: on }).then(function (r) { S.archInfo = r; drawArch(); toast(on ? 'Đã bật tự lưu trữ hằng tháng' : 'Đã tắt tự lưu trữ', 'ok'); },
+      function (e) { toast('Chưa đổi được: ' + errMsg(e), 'err'); loadArchInfo(); });
+  };
+}
+function runArchiveUI() {
+  var a = S.archInfo; if (!a || !a.count) return;
+  if (!confirm('Lưu trữ ' + a.count + ' khách cũ?\n\n• Khách và ghi chép chuyển sang file "Solar Sông Lam – Lưu trữ"\n• Không còn hiện trong danh sách, bản đồ\n• Báo cáo vẫn tính đủ\n• Khôi phục được bất cứ lúc nào')) return;
+  call('runArchive', {}).then(function (r) {
+    toast('Đã lưu trữ ' + r.moved + ' khách', 'ok');
+    S.lastFull = 0; syncNow(); loadArchInfo();
+  }, function (e) { toast('Chưa lưu trữ được: ' + errMsg(e), 'err'); });
+}
+function archSearchUI() {
+  openModal('<div class="hd"><h2>🗄️ Khách đã lưu trữ</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>' +
+    '<input type="search" id="arQ" placeholder="🔎 Tên, SĐT, địa chỉ, mã KH…"><div id="arList" style="margin-top:10px"><div class="muted">Đang tải…</div></div>');
+  var t = null, go = function () {
+    var q = $('arQ') ? $('arQ').value : '';
+    call('searchArchive', { q: q }, { silent: true, bg: true }).then(function (r) {
+      var el = $('arList'); if (!el || ($('arQ') && $('arQ').value !== q)) return;
+      el.innerHTML = r.items.length ? r.items.map(function (c) {
+        return '<div class="card" style="padding:10px;margin-bottom:8px"><div><b>' + esc(c.ten) + '</b> <span class="muted small">' + esc(c.MaKH) + '</span> <span class="badge ' + stageClass(c.GiaiDoan) + '">' + esc(c.GiaiDoan) + '</span></div>' +
+          '<div class="small muted">📞 ' + esc(c.SoDienThoai) + (c.DiaChi ? ' · 📍 ' + esc(c.DiaChi) : '') + '</div>' +
+          '<div class="small muted">👤 ' + esc(staffName(c.NhanVienPhuTrach)) + ' · cập nhật cuối ' + esc(fmtDate(String(c.NgayCapNhat).slice(0, 10))) + ' · lưu trữ ' + esc(fmtDate(String(c.NgayLuuTru).slice(0, 10))) + '</div>' +
+          '<div class="row" style="gap:8px;margin-top:6px"><button class="btn sm" data-act="archView" data-ma="' + esc(c.MaKH) + '">Xem lịch sử</button>' +
+          '<button class="btn sm primary" data-act="archRestore" data-ma="' + esc(c.MaKH) + '">↩️ Khôi phục</button></div></div>';
+      }).join('') : '<div class="empty">Không có khách nào.</div>';
+    }, function (e) { var el = $('arList'); if (el) el.innerHTML = '⚠️ ' + esc(errMsg(e)); });
+  };
+  $('arQ').oninput = function () { clearTimeout(t); t = setTimeout(go, 350); };
+  go();
+}
+function archViewUI(ma) {
+  var el = $('arList'); if (el) el.innerHTML = '<div class="muted">Đang tải…</div>';
+  call('getArchived', { MaKH: ma }, { silent: true }).then(function (r) {
+    var c = r.customer;
+    openModal('<div class="hd"><h2>' + esc(custName(c)) + ' <span class="muted small">' + esc(c.MaKH) + '</span></h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>' +
+      '<div class="small muted" style="margin-bottom:8px">🗄️ Đã lưu trữ · <span class="badge ' + stageClass(c.GiaiDoan) + '">' + esc(c.GiaiDoan) + '</span> · 📞 ' + esc(c.SoDienThoai) + '</div>' +
+      (r.logs.length ? '<div class="tl">' + r.logs.map(function (l) {
+        return '<div class="it"><div class="small muted">' + esc(fmtDate(l.Ngay)) + ' · ' + esc(l.HinhThuc) + ' · ' + esc(staffName(l.NguoiGhi)) + '</div><div>' + esc(l.NoiDung) + '</div></div>';
+      }).join('') + '</div>' : '<div class="empty">Không có ghi chép.</div>') +
+      '<div class="row" style="gap:8px;margin-top:10px"><button class="btn block" data-act="archSearch">← Danh sách</button><button class="btn primary block" data-act="archRestore" data-ma="' + esc(c.MaKH) + '">↩️ Khôi phục</button></div>');
+  }, function (e) { toast(errMsg(e), 'err'); archSearchUI(); });
+}
+function archRestoreUI(ma) {
+  if (!confirm('Khôi phục khách ' + ma + ' về danh sách đang dùng (kèm toàn bộ ghi chép)?')) return;
+  call('restoreArchived', { MaKH: ma }).then(function (r) {
+    closeModal(); toast('Đã khôi phục ' + custName(r.customer), 'ok');
+    S.lastFull = 0; syncNow(); loadArchInfo();
+  }, function (e) { toast('Chưa khôi phục được: ' + errMsg(e), 'err'); });
 }
 function openUserForm(email) {
   var x = S.allUsers.filter(function (u) { return u.Email === email; })[0] || { Email: '', HoTen: '', VaiTro: 'Nhân viên', TrangThai: 'Hoạt động' };
@@ -2968,6 +3239,7 @@ var ACTIONS = {
   replImg: function (ds) { pickerModal('img', ds.id); },
   addPdf: function () { pickerModal('pdf'); },
   addVid: function () { pickerModal('video'); },
+  listMore: function () { listMore(); },
   libOpen: function (ds) { libOpen(ds.id); },
   libAdd: function () { libForm(null); },
   libEdit: function (ds) { libForm(libById(ds.id)); },
@@ -3027,6 +3299,10 @@ var ACTIONS = {
   editUser: function (ds) { openUserForm(ds.email); },
   saveUser: saveUser,
   scanDup: scanDup,
+  runArchive: function () { runArchiveUI(); },
+  archSearch: function () { archSearchUI(); },
+  archView: function (ds) { archViewUI(ds.ma); },
+  archRestore: function (ds) { archRestoreUI(ds.ma); },
   mergeKeep: function (ds) { mergeKeep(ds); },
   ignoreDup: function (ds) { ignoreDupPair(ds); },
   confirmSimilar: function () { var d = S.pendingSaveData; if (!d) return closeModal(); d.XacNhanTrung = true; S.dup.similar = []; doSave(d); }
@@ -3060,6 +3336,10 @@ $('loginCode').addEventListener('input', function () { if (digits(this.value).le
   var cid = String((window.APP_CONFIG || {}).GOOGLE_CLIENT_ID || '').trim();
   if (cid) setupGoogle(cid);
   if (S.token) startApp();
+  // Cho app mở được khi mất mạng (chỉ chạy trên https, không chạy khi mở file trên máy)
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
   else if (cid || IN_GAS) showLogin('');
   else { $('login').classList.remove('hidden'); setLoginMsg('Đang tải...'); }
   run('publicInfo').then(function (p) {

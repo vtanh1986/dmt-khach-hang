@@ -12,6 +12,7 @@
 
 // ---------- CẤU HÌNH CỐ ĐỊNH ----------
 const SHEET = {
+  ARCH_STATS: 'ThongKeLuuTru',
   USERS: 'NguoiDung',
   CUSTOMERS: 'KhachHang',
   LOGS: 'ChamSoc',
@@ -70,7 +71,9 @@ const DEFAULT_CONFIG = [
   ['NhomAnh', 'Mái nhà / mặt bằng;Hóa đơn tiền điện;Công tơ / tủ điện;Nghiệm thu / bàn giao;Khác', 'Loại ảnh của khách hàng'],
   ['NhomPDF', 'Báo giá;Hợp đồng;Bản vẽ;Khác', 'Loại tài liệu PDF của khách hàng'],
   ['DanhMucThuVien', 'Đào tạo sản phẩm;Kỹ thuật & lắp đặt;Bảng giá & chính sách;Kịch bản tư vấn;Công trình tiêu biểu;Hồ sơ năng lực;Khác', 'Danh mục của mục Thư viện'],
-  ['NhomVideo', 'Hiện trạng công trình;Mái nhà / mặt bằng;Lắp đặt;Nghiệm thu / bàn giao;Khác', 'Loại video của khách hàng']
+  ['NhomVideo', 'Hiện trạng công trình;Mái nhà / mặt bằng;Lắp đặt;Nghiệm thu / bàn giao;Khác', 'Loại video của khách hàng'],
+  ['LuuTruGiaiDoan', 'Tạm hoãn;Từ chối', 'Lưu trữ dữ liệu cũ: chỉ khách ở các giai đoạn này (cách nhau bằng ;). Muốn lưu trữ cả khách đã xong thì thêm ;Đã bàn giao'],
+  ['LuuTruSauThang', '12', 'Lưu trữ dữ liệu cũ: khách không có cập nhật nào trong số tháng này']
 ];
 
 // Client ID Google (OAuth "Web application") dùng cho nút "Đăng nhập bằng Google".
@@ -335,8 +338,8 @@ function userInfo_(u) {
 // ============================================================
 // Các thao tác làm thay đổi dữ liệu → tăng "phiên bản dữ liệu" để máy khác biết mà cập nhật ngay.
 // FULL: thay đổi kiểu "cả bảng" (gộp khách, sửa người dùng) → máy khác tải lại toàn bộ thay vì chỉ phần thay đổi.
-const WRITE_ACTIONS = ['saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser', 'uploadFile', 'deleteFile', 'renameFile', 'saveLibItem', 'deleteLibItem'];
-const FULL_ACTIONS = ['mergeCustomers', 'saveUser'];
+const WRITE_ACTIONS = ['runArchive', 'restoreArchived', 'saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser', 'uploadFile', 'deleteFile', 'renameFile', 'saveLibItem', 'deleteLibItem'];
+const FULL_ACTIONS = ['mergeCustomers', 'saveUser', 'runArchive', 'restoreArchived'];
 
 function api(token, action, data) {
   const user = auth_(token);
@@ -352,11 +355,19 @@ function api(token, action, data) {
     }
     return bootstrap_(user);
   }
+  // Lệnh gửi lại (mạng chập chờn: máy chủ đã lưu nhưng app không nhận được trả lời) → trả kết quả cũ, không lưu 2 lần
+  const qid = data._qid ? 'Q_' + String(data._qid).slice(0, 60) : '';
+  if (qid) {
+    const old = cacheGet_(qid);
+    if (old) return old;
+    delete data._qid;
+  }
   const res = apiRun_(user, token, action, data);
   if (WRITE_ACTIONS.indexOf(action) >= 0 && res && typeof res === 'object' && res.changed !== false) {
     const b = bumpVer_(FULL_ACTIONS.indexOf(action) >= 0);
     res._v = b.v; res._vp = b.prev;
   }
+  if (qid) cachePut_(qid, res, 21600);
   return res;
 }
 
@@ -383,16 +394,23 @@ function fullVer_() { return verGet_('FULL_VER'); }
 /** Phần thay đổi kể từ phiên bản `since`: khách có CapNhatMs mới hơn + các dòng chăm sóc mới ở cuối sheet. */
 function delta_(user, since, logRow, v) {
   const fv = fullVer_();
-  const rows = readTable_(SHEET.CUSTOMERS);
-  if (rows.length && !('CapNhatMs' in rows[0])) return null; // chưa có cột → tải đầy đủ
-  const visible = {}, customers = [], removed = [];
+  const csh = sheet_(SHEET.CUSTOMERS), cHead = headerRow_(csh);
+  if (cHead.indexOf('CapNhatMs') < 0) return null; // chưa có cột → tải đầy đủ
+  // Bảng lớn: chỉ đọc 4 cột để biết dòng nào đổi, rồi đọc đúng các dòng đó
+  const big = csh.getLastRow() > 400;
+  const rows = big ? readCols_(SHEET.CUSTOMERS, ['MaKH', 'NhanVienPhuTrach', 'DaXoa', 'CapNhatMs']) : readTable_(SHEET.CUSTOMERS);
+  const visible = {}, customers = [], removed = [], changedRows = [];
   rows.forEach(function (c) {
     const ok = !isTrue_(c.DaXoa) && (user.role === 'admin' || normEmail_(c.NhanVienPhuTrach) === user.email);
     if (ok) visible[c.MaKH] = 1;
     if (Number(c.CapNhatMs || 0) > since) {
-      if (ok) customers.push(pub_(c)); else removed.push(c.MaKH);
+      if (!ok) removed.push(c.MaKH);
+      else if (big) changedRows.push(c._row);
+      else customers.push(pub_(c));
     }
   });
+  if (changedRows.length > 80) return null; // đổi quá nhiều → tải đầy đủ
+  if (changedRows.length) readRows_(csh, cHead, changedRows).forEach(function (c) { customers.push(pub_(c)); });
   const sh = sheet_(SHEET.LOGS);
   const last = sh.getLastRow();
   if (last < logRow) return null; // có dòng bị xóa tay → tải đầy đủ
@@ -451,6 +469,13 @@ function apiRun_(user, token, action, data) {
     case 'deleteLibItem': requireAdmin_(user); return deleteLibItem_(user, data.MaTL);
     case 'getLibChunk': return getLibChunk_(user, data.MaTL, Number(data.start) || 0, Number(data.len) || 0);
     case 'resolveMapLink': return resolveMapLink_(data.url);
+    case 'careIndex': return careIndex_(user);
+    case 'archiveInfo': requireAdmin_(user); return archiveInfo_();
+    case 'runArchive': requireAdmin_(user); return runArchive_(user.email);
+    case 'searchArchive': requireAdmin_(user); return searchArchive_(data.q);
+    case 'getArchived': requireAdmin_(user); return getArchived_(data.MaKH);
+    case 'restoreArchived': requireAdmin_(user); return restoreArchived_(user, data.MaKH);
+    case 'setArchiveAuto': requireAdmin_(user); return setArchiveAuto_(!!data.on);
     case 'logout':
       PropertiesService.getScriptProperties().deleteProperty('S_' + sha256_(token));
       cacheDel_('CS_' + sha256_(token));
@@ -472,27 +497,36 @@ function bootstrap_(user) {
   const customers = visibleCustomers_(user);
   const ids = {};
   customers.forEach(function (c) { ids[c.MaKH] = 1; });
-  // Kèm lịch sử chăm sóc (30 ghi chép gần nhất mỗi khách) để mở khách hàng là thấy ngay
-  const logs = {};
+  // Kèm 5 ghi chép gần nhất mỗi khách (đủ xem nhanh); khách có nhiều hơn: mở ra app tự tải phần còn lại
+  const logs = {}, logMore = {};
   const allLogs = readTable_(SHEET.LOGS);
   allLogs.forEach(function (l) {
     if (ids[l.MaKH]) (logs[l.MaKH] = logs[l.MaKH] || []).push(pub_(l));
   });
+  // Khách chốt từ trước khi có cột NgayChot: lấy ngày chốt từ lịch sử (app chỉ nhận 5 ghi chép/khách)
+  const won = getConfig_().GiaiDoanThanhCong || [];
+  customers.forEach(function (c) {
+    if (c.NgayChot || won.indexOf(c.GiaiDoan) < 0) return;
+    let best = '';
+    (logs[c.MaKH] || []).forEach(function (l) { const d = String(l.Ngay).slice(0, 10); if (won.indexOf(l.GiaiDoanSau) >= 0 && (!best || d < best)) best = d; });
+    c.NgayChot = best || String(c.NgayCapNhat || c.NgayTao).slice(0, 10);
+  });
   Object.keys(logs).forEach(function (k) {
     logs[k].sort(cmpLog_);
-    if (logs[k].length > 30) logs[k] = logs[k].slice(0, 30);
+    if (logs[k].length > BOOT_LOGS) { logMore[k] = logs[k].length; logs[k] = logs[k].slice(0, BOOT_LOGS); }
   });
   return {
     user: user,
     cfg: getConfig_(),
     users: activeUsers_(),
     customers: customers,
-    logs: logs,
+    logs: logs, logMore: logMore, arch: archStats_(user),
     v: v, fv: fv, logRow: allLogs._last || 1, lv: verGet_('LIB_VER'),
     syncedAt: nowStr_()
   };
 }
 
+const BOOT_LOGS = 5;
 function cmpLog_(a, b) {
   return String(b.Ngay).localeCompare(String(a.Ngay)) || String(b.MaCS).localeCompare(String(a.MaCS));
 }
@@ -526,17 +560,64 @@ function findCustomer_(ma) {
 }
 
 function getCustomer_(user, ma) {
-  const rec = findCustomer_(ma);
+  const rec = findCustomerFast_(ma);
   checkOwn_(user, rec);
   return { customer: pub_(rec), logs: logsFor_(ma) };
 }
 
+/** Lịch sử của 1 khách: tìm đúng các dòng có mã khách đó (không đọc cả bảng ChamSoc). */
 function logsFor_(ma) {
-  return readTable_(SHEET.LOGS)
-    .filter(function (l) { return l.MaKH === ma; })
-    .map(pub_)
-    .sort(cmpLog_);
+  const sh = sheet_(SHEET.LOGS), headers = headerRow_(sh), col = headers.indexOf('MaKH') + 1, last = sh.getLastRow();
+  if (col < 1 || last < 2) return [];
+  const rows = sh.getRange(2, col, last - 1, 1).createTextFinder(String(ma)).matchEntireCell(true).findAll()
+    .map(function (c) { return c.getRow(); });
+  if (rows.length > 60) { // rất nhiều ghi chép: đọc cả bảng 1 lần nhanh hơn
+    return readTable_(SHEET.LOGS).filter(function (l) { return l.MaKH === ma; }).map(pub_).sort(cmpLog_);
+  }
+  return readRows_(sh, headers, rows).filter(function (l) { return l.MaKH === ma; }).map(pub_).sort(cmpLog_);
 }
+/** Đọc một số dòng (gom các dòng liền nhau thành 1 lần đọc). */
+function readRows_(sh, headers, rows) {
+  rows = rows.slice().sort(function (a, b) { return a - b; });
+  const out = [];
+  let i = 0;
+  while (i < rows.length) {
+    let j = i;
+    while (j + 1 < rows.length && rows[j + 1] - rows[j] <= 3) j++;
+    const from = rows[i], n = rows[j] - from + 1;
+    const want = {}; rows.slice(i, j + 1).forEach(function (r) { want[r] = 1; });
+    sh.getRange(from, 1, n, headers.length).getValues().forEach(function (v, k) {
+      if (!want[from + k]) return;
+      const o = { _row: from + k };
+      headers.forEach(function (h, x) { if (h) o[h] = normalize_(h, v[x]); });
+      out.push(o);
+    });
+    i = j + 1;
+  }
+  return out;
+}
+/** Đọc vài cột của bảng (gom các cột gần nhau) — nhẹ hơn nhiều so với đọc cả bảng khi bảng lớn. */
+function readCols_(name, cols) {
+  const sh = sheet_(name), headers = headerRow_(sh), last = sh.getLastRow();
+  const idx = cols.map(function (c) { return headers.indexOf(c); }).filter(function (i) { return i >= 0; }).sort(function (a, b) { return a - b; });
+  const out = [];
+  if (last < 2 || !idx.length) { out._last = last; return out; }
+  for (let r = 0; r < last - 1; r++) out.push({ _row: r + 2 });
+  let i = 0;
+  while (i < idx.length) {
+    let j = i;
+    while (j + 1 < idx.length && idx[j + 1] - idx[j] <= 4) j++;
+    const c0 = idx[i], nc = idx[j] - c0 + 1;
+    const vals = sh.getRange(2, c0 + 1, last - 1, nc).getValues();
+    for (let r = 0; r < vals.length; r++) {
+      for (let k = i; k <= j; k++) { const h = headers[idx[k]]; out[r][h] = normalize_(h, vals[r][idx[k] - c0]); }
+    }
+    i = j + 1;
+  }
+  out._last = last;
+  return out.filter(function (o) { return o.MaKH !== ''; });
+}
+const DUP_COLS = ['MaKH', 'HoTen', 'TenDoanhNghiep', 'SoDienThoai', 'Zalo', 'DiaChi', 'TinhThanh', 'ViDo', 'KinhDo', 'GiaiDoan', 'NhanVienPhuTrach', 'DaXoa'];
 
 // ---------- LƯU KHÁCH HÀNG ----------
 /** Tự thêm các cột mới vào sheet (không cần chạy lại setup) */
@@ -593,7 +674,7 @@ function saveCustomer_(user, d) {
       return String(rec[f] == null ? '' : rec[f]) !== String(merged[f] == null ? '' : merged[f]);
     });
     if (keyChanged) {
-      const found = dupCandidates_(Object.assign({}, merged, { MaKH: d.MaKH || '' }), readTable_(SHEET.CUSTOMERS));
+      const found = dupCandidates_(Object.assign({}, merged, { MaKH: d.MaKH || '' }), readCols_(SHEET.CUSTOMERS, DUP_COLS));
       if (found.exact.length) {
         const x = found.exact[0];
         throw new Error('Số ' + merged.SoDienThoai + ' đã có ở khách "' + x.name + '" (' + x.MaKH + ', phụ trách: ' + x.owner + ').');
@@ -995,7 +1076,7 @@ function getConfig_() {
       cachePut_(CACHE_CFG, map, 300);
     } catch (e) { /* chưa setup: dùng mặc định */ }
   }
-  const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi', 'NhomAnh', 'NhomPDF', 'NhomVideo', 'DanhMucThuVien'];
+  const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi', 'NhomAnh', 'NhomPDF', 'NhomVideo', 'DanhMucThuVien', 'LuuTruGiaiDoan'];
   const cfg = {};
   Object.keys(map).forEach(function (k) {
     cfg[k] = lists.indexOf(k) >= 0
@@ -1102,7 +1183,7 @@ function hideOthers_(user, list) {
   });
 }
 function checkDup_(user, d) {
-  const found = dupCandidates_(d || {}, readTable_(SHEET.CUSTOMERS));
+  const found = dupCandidates_(d || {}, readCols_(SHEET.CUSTOMERS, DUP_COLS));
   return { exact: hideOthers_(user, found.exact.slice(0, 5)), similar: hideOthers_(user, found.similar.slice(0, 8)), phone: normPhone_((d || {}).SoDienThoai) };
 }
 
@@ -1771,3 +1852,271 @@ function getLibChunk_(user, maTL, start, len) {
   if (!r || !r.FileId) throw new Error('Không tìm thấy tài liệu (có thể đã bị xóa).');
   return readDriveChunk_(r.FileId, Number(r.KichThuoc) || 0, start, len, r.MimeType);
 }
+
+// ============================================================
+//  SỐ LIỆU CHĂM SÓC CHO BÁO CÁO
+//  App chỉ giữ 5 ghi chép/khách; báo cáo cần đếm đủ lượt chăm sóc → gửi riêng bản rút gọn
+//  [mã khách, ngày, người ghi] của mọi ghi chép (kể cả khách đã lưu trữ). Chỉ tải khi mở Báo cáo.
+// ============================================================
+function careIndex_(user) {
+  const admin = user.role === 'admin', rows = [];
+  const own = {};
+  if (!admin) {
+    readCols_(SHEET.CUSTOMERS, ['MaKH', 'NhanVienPhuTrach', 'DaXoa']).forEach(function (c) {
+      if (!isTrue_(c.DaXoa) && normEmail_(c.NhanVienPhuTrach) === user.email) own[c.MaKH] = 1;
+    });
+    archStatRows_().forEach(function (a) { if (normEmail_(a.NhanVienPhuTrach) === user.email) own[a.MaKH] = 1; });
+  }
+  const take = function (list) {
+    list.forEach(function (l) {
+      if (!l.MaKH || l.HinhThuc === 'Hệ thống' || (!admin && !own[l.MaKH])) return;
+      rows.push([l.MaKH, String(l.Ngay).slice(0, 10), normEmail_(l.NguoiGhi)]);
+    });
+  };
+  take(readCols_(SHEET.LOGS, ['MaKH', 'Ngay', 'HinhThuc', 'NguoiGhi']));
+  const book = archiveBook_(false);
+  if (book) {
+    const sh = book.getSheetByName(SHEET.LOGS);
+    if (sh && sh.getLastRow() > 1) take(tableOf_(sh));
+  }
+  return { rows: rows, fv: fullVer_() };
+}
+
+// ============================================================
+//  LƯU TRỮ DỮ LIỆU CŨ
+//  Khách cũ (theo giai đoạn + lâu không cập nhật) được chuyển sang 1 file Google Sheet riêng
+//  "Solar Sông Lam – Lưu trữ" cùng toàn bộ ghi chép & danh sách tệp (ảnh/PDF/video vẫn nằm nguyên trên Drive).
+//  Sheet ThongKeLuuTru giữ vài cột để Báo cáo vẫn đếm đúng như trước. Khôi phục được bất cứ lúc nào.
+// ============================================================
+const ARCH_STAT_COLS = ['MaKH', 'LoaiKH', 'TenHienThi', 'GiaiDoan', 'NguonKhach', 'NhanVienPhuTrach', 'TinhThanh', 'NgayTao', 'NgayChot', 'LyDoTuChoi', 'CongSuatDuKien_kWp', 'NgayLuuTru'];
+// Đọc tiêu đề trực tiếp (file lưu trữ có sheet trùng tên với file chính → không dùng bộ nhớ tiêu đề chung)
+function hdrOf_(sh) {
+  const n = sh.getLastColumn();
+  return n ? sh.getRange(1, 1, 1, n).getValues()[0].map(function (h) { return String(h).trim(); }) : [];
+}
+const ARCH_SEND = ['MaKH', 'LoaiKH', 'TenHienThi', 'GiaiDoan', 'NguonKhach', 'NhanVienPhuTrach', 'TinhThanh', 'NgayTao', 'NgayChot', 'LyDoTuChoi', 'CongSuatDuKien_kWp'];
+
+function tableOf_(sh) {
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return [];
+  const headers = values[0].map(function (h) { return String(h).trim(); });
+  const out = [];
+  for (let i = 1; i < values.length; i++) {
+    const r = values[i];
+    if (r.every(function (v) { return v === '' || v === null; })) continue;
+    const o = { _row: i + 1, _raw: r };
+    headers.forEach(function (h, j) { if (h) o[h] = normalize_(h, r[j]); });
+    out.push(o);
+  }
+  out._headers = headers;
+  return out;
+}
+/** File lưu trữ (tạo khi cần). create=false: chưa có thì trả null. */
+function archiveBook_(create) {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('ARCHIVE_ID');
+  if (id) { try { return SpreadsheetApp.openById(id); } catch (e) { if (!create) return null; } }
+  if (!create) return null;
+  const book = SpreadsheetApp.create('Solar Sông Lam – Lưu trữ');
+  props.setProperty('ARCHIVE_ID', book.getId());
+  return book;
+}
+/** Sheet trong file lưu trữ, tiêu đề = tiêu đề sheet gốc (+ cột thêm). */
+function archSheet_(book, name, headers) {
+  let sh = book.getSheetByName(name);
+  if (!sh) {
+    const first = book.getSheets()[0];
+    if (first && first.getLastRow() === 0 && book.getSheets().length === 1 && /^(Sheet|Trang tính)/i.test(first.getName())) { sh = first; sh.setName(name); }
+    else sh = book.insertSheet(name);
+  }
+  const cur = sh.getLastRow() ? hdrOf_(sh) : [];
+  const miss = headers.filter(function (h) { return h && cur.indexOf(h) < 0; });
+  if (miss.length) {
+    sh.getRange(1, cur.length + 1, 1, miss.length).setValues([miss]).setFontWeight('bold');
+    if (sh.setFrozenRows) sh.setFrozenRows(1);
+      }
+  return sh;
+}
+/** Ghi nhiều dòng (đối tượng theo tên cột) vào cuối sheet trong 1 lần. */
+function appendObjs_(sh, objs) {
+  if (!objs.length) return;
+    const headers = hdrOf_(sh);
+  const vals = objs.map(function (o) { return headers.map(function (h) { return toCell_(h, o[h] == null ? '' : o[h]); }); });
+  sh.getRange(sh.getLastRow() + 1, 1, vals.length, headers.length).setValues(vals);
+}
+/** Ghi lại toàn bộ phần dữ liệu của sheet chỉ với các dòng giữ lại (giữ nguyên kiểu ô gốc). */
+function rewriteRows_(sh, keep) {
+    const headers = hdrOf_(sh), last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, headers.length).clearContent();
+  if (!keep.length) return;
+  const vals = keep.map(function (o) { return headers.map(function (h, j) { return toCell_(h, o._raw[j] == null ? '' : o._raw[j]); }); });
+  sh.getRange(2, 1, vals.length, headers.length).setValues(vals);
+}
+function rawObj_(o, headers) { const x = {}; headers.forEach(function (h, j) { if (h) x[h] = o._raw[j]; }); return x; }
+
+function archStatsSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(SHEET.ARCH_STATS);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET.ARCH_STATS);
+    sh.getRange(1, 1, 1, ARCH_STAT_COLS.length).setValues([ARCH_STAT_COLS]).setFontWeight('bold').setBackground('#e5e7eb');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function archStatRows_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(SHEET.ARCH_STATS);
+  return sh && sh.getLastRow() > 1 ? readTable_(SHEET.ARCH_STATS) : [];
+}
+/** Gửi kèm khi tải dữ liệu: bản rút gọn khách đã lưu trữ (để Báo cáo không đổi số). */
+function archStats_(user) {
+  const rows = archStatRows_().filter(function (a) { return user.role === 'admin' || normEmail_(a.NhanVienPhuTrach) === user.email; });
+  return rows.length ? { k: ARCH_SEND, rows: rows.map(function (a) { return ARCH_SEND.map(function (f) { return a[f] == null ? '' : a[f]; }); }) } : null;
+}
+
+function archRule_() {
+  const cfg = getConfig_();
+  const months = Math.max(1, Math.round(Number(cfg.LuuTruSauThang) || 12));
+  const stages = (cfg.LuuTruGiaiDoan || []).filter(function (x) { return cfg.GiaiDoan.indexOf(x) >= 0; });
+  const d = new Date(); d.setMonth(d.getMonth() - months);
+  return { months: months, stages: stages, cutoff: Utilities.formatDate(d, tz_(), 'yyyy-MM-dd'), today: Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd') };
+}
+/** Khách đủ điều kiện lưu trữ: đúng giai đoạn, lần cập nhật cuối trước mốc, không còn lịch hẹn sắp tới, đã được tiếp nhận. */
+function archCandidates_(list, rule) {
+  return list.filter(function (c) {
+    if (isTrue_(c.DaXoa) || !c.MaKH || rule.stages.indexOf(c.GiaiDoan) < 0) return false;
+    const upd = String(c.NgayCapNhat || c.NgayTao || '').slice(0, 10);
+    if (!upd || upd >= rule.cutoff) return false;
+    if (c.NgayLienHeTiep && String(c.NgayLienHeTiep).slice(0, 10) >= rule.today) return false;
+    if (isNotAccepted_(c)) return false;
+    return true;
+  });
+}
+function archiveInfo_() {
+  const rule = archRule_();
+  const cands = archCandidates_(readCols_(SHEET.CUSTOMERS, ['MaKH', 'HoTen', 'TenDoanhNghiep', 'GiaiDoan', 'NgayCapNhat', 'NgayTao', 'NgayLienHeTiep', 'DaXoa', 'DaTiepNhan']), rule);
+  const book = archiveBook_(false);
+  return {
+    months: rule.months, stages: rule.stages, cutoff: rule.cutoff,
+    count: cands.length, sample: cands.slice(0, 8).map(function (c) { return c.TenDoanhNghiep || c.HoTen; }),
+    archived: archStatRows_().length, url: book ? book.getUrl() : '',
+    auto: PropertiesService.getScriptProperties().getProperty('ARCH_AUTO') === '1',
+    last: PropertiesService.getScriptProperties().getProperty('ARCH_LAST') || ''
+  };
+}
+/** Chuyển khách cũ sang file lưu trữ. who = email người bấm, hoặc 'Tự động'. */
+function runArchive_(who) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const rule = archRule_();
+    if (!rule.stages.length) return { ok: true, moved: 0, changed: false };
+    const csh = ensureCols_(SHEET.CUSTOMERS);
+    const custs = tableOf_(csh);
+    const pick = archCandidates_(custs, rule);
+    if (!pick.length) return { ok: true, moved: 0, changed: false };
+    const ids = {}; pick.forEach(function (c) { ids[c.MaKH] = 1; });
+    const lsh = sheet_(SHEET.LOGS), logs = tableOf_(lsh);
+    const fsh = SpreadsheetApp.getActive().getSheetByName(SHEET.FILES);
+    const files = fsh && fsh.getLastRow() > 1 ? tableOf_(fsh) : [];
+    const now = nowStr_(), won = getConfig_().GiaiDoanThanhCong || [];
+    // Ngày chốt cho báo cáo (khách chốt trước khi có cột NgayChot)
+    const chot = {};
+    logs.forEach(function (l) {
+      if (!ids[l.MaKH] || won.indexOf(l.GiaiDoanSau) < 0) return;
+      const d = String(l.Ngay).slice(0, 10); if (!chot[l.MaKH] || d < chot[l.MaKH]) chot[l.MaKH] = d;
+    });
+    // 1) Ghi sang file lưu trữ trước (lỗi giữa chừng thì dữ liệu gốc vẫn còn nguyên)
+    const book = archiveBook_(true);
+    const aC = archSheet_(book, SHEET.CUSTOMERS, custs._headers.concat(['NgayLuuTru', 'NguoiLuuTru']));
+    const aL = archSheet_(book, SHEET.LOGS, logs._headers || HEADERS[SHEET.LOGS]);
+    appendObjs_(aC, pick.map(function (c) { return Object.assign(rawObj_(c, custs._headers), { NgayLuuTru: now, NguoiLuuTru: who }); }));
+    appendObjs_(aL, logs.filter(function (l) { return ids[l.MaKH]; }).map(function (l) { return rawObj_(l, logs._headers); }));
+    if (files.length) {
+      const aF = archSheet_(book, SHEET.FILES, files._headers);
+      appendObjs_(aF, files.filter(function (f) { return ids[f.MaKH]; }).map(function (f) { return rawObj_(f, files._headers); }));
+    }
+    appendObjs_(archStatsSheet_(), pick.map(function (c) {
+      return { MaKH: c.MaKH, LoaiKH: c.LoaiKH, TenHienThi: c.TenDoanhNghiep || c.HoTen, GiaiDoan: c.GiaiDoan, NguonKhach: c.NguonKhach,
+        NhanVienPhuTrach: c.NhanVienPhuTrach, TinhThanh: c.TinhThanh, NgayTao: String(c.NgayTao).slice(0, 10),
+        NgayChot: won.indexOf(c.GiaiDoan) >= 0 ? (c.NgayChot || chot[c.MaKH] || String(c.NgayCapNhat).slice(0, 10)) : '',
+        LyDoTuChoi: c.LyDoTuChoi, CongSuatDuKien_kWp: c.CongSuatDuKien_kWp, NgayLuuTru: now };
+    }));
+    // 2) Bỏ khỏi dữ liệu đang dùng
+    rewriteRows_(csh, custs.filter(function (c) { return !ids[c.MaKH]; }));
+    rewriteRows_(lsh, logs.filter(function (l) { return !ids[l.MaKH]; }));
+    if (files.length) rewriteRows_(fsh, files.filter(function (f) { return !ids[f.MaKH]; }));
+    PropertiesService.getScriptProperties().setProperty('ARCH_LAST', now + ' · ' + pick.length + ' khách · ' + who);
+    if (who === 'Tự động') bumpVer_(true);
+    return { ok: true, moved: pick.length, url: book.getUrl() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+function searchArchive_(q) {
+  const book = archiveBook_(false);
+  if (!book) return { items: [] };
+  const sh = book.getSheetByName(SHEET.CUSTOMERS);
+  if (!sh || sh.getLastRow() < 2) return { items: [] };
+  const key = fold_(String(q || '').trim()), dq = String(q || '').replace(/\D/g, '');
+  const items = tableOf_(sh).filter(function (c) {
+    if (!key) return true;
+    const hay = fold_([c.MaKH, c.HoTen, c.TenDoanhNghiep, c.DiaChi, c.TinhThanh].join(' '));
+    return hay.indexOf(key) >= 0 || (dq.length >= 3 && String(c.SoDienThoai).replace(/\D/g, '').indexOf(dq) >= 0);
+  }).reverse().slice(0, 60).map(function (c) {
+    return { MaKH: c.MaKH, ten: c.TenDoanhNghiep || c.HoTen, SoDienThoai: c.SoDienThoai, DiaChi: [c.DiaChi, c.TinhThanh].filter(String).join(', '),
+      GiaiDoan: c.GiaiDoan, NhanVienPhuTrach: c.NhanVienPhuTrach, NgayCapNhat: c.NgayCapNhat, NgayLuuTru: c.NgayLuuTru };
+  });
+  return { items: items };
+}
+function getArchived_(ma) {
+  const book = archiveBook_(false);
+  const sh = book && book.getSheetByName(SHEET.CUSTOMERS);
+  const c = sh ? tableOf_(sh).filter(function (x) { return x.MaKH === ma; })[0] : null;
+  if (!c) throw new Error('Không tìm thấy khách ' + ma + ' trong lưu trữ.');
+  const lsh = book.getSheetByName(SHEET.LOGS);
+  const logs = lsh ? tableOf_(lsh).filter(function (l) { return l.MaKH === ma; }).map(pub_).sort(cmpLog_) : [];
+  const cust = pub_(c); delete cust._raw; logs.forEach(function (l) { delete l._raw; });
+  return { customer: cust, logs: logs };
+}
+/** Đưa khách từ lưu trữ về dữ liệu đang dùng (kèm ghi chép, danh sách tệp). */
+function restoreArchived_(user, ma) {
+  const lock = getLock_();
+  try {
+    const book = archiveBook_(false);
+    const aC = book && book.getSheetByName(SHEET.CUSTOMERS);
+    if (!aC) throw new Error('Chưa có dữ liệu lưu trữ.');
+    const ac = tableOf_(aC), c = ac.filter(function (x) { return x.MaKH === ma; })[0];
+    if (!c) throw new Error('Không tìm thấy khách ' + ma + ' trong lưu trữ.');
+    const csh = ensureCols_(SHEET.CUSTOMERS);
+    const obj = rawObj_(c, ac._headers);
+    obj.NgayCapNhat = nowStr_(); obj.CapNhatMs = Date.now(); // vừa khôi phục: không bị lưu trữ lại ngay
+    appendObjs_(csh, [obj]);
+    const move = function (name, mainSheet) {
+      const sh = book.getSheetByName(name); if (!sh || sh.getLastRow() < 2) return;
+      const rows = tableOf_(sh), mine = rows.filter(function (r) { return r.MaKH === ma; });
+      if (!mine.length) return;
+      appendObjs_(mainSheet, mine.map(function (r) { return rawObj_(r, rows._headers); }));
+      rewriteRows_(sh, rows.filter(function (r) { return r.MaKH !== ma; }));
+    };
+    move(SHEET.LOGS, sheet_(SHEET.LOGS));
+    const fsh = SpreadsheetApp.getActive().getSheetByName(SHEET.FILES);
+    if (fsh) move(SHEET.FILES, fsh);
+    rewriteRows_(aC, ac.filter(function (x) { return x.MaKH !== ma; }));
+    const st = SpreadsheetApp.getActive().getSheetByName(SHEET.ARCH_STATS);
+    if (st && st.getLastRow() > 1) { const r = tableOf_(st); rewriteRows_(st, r.filter(function (x) { return x.MaKH !== ma; })); }
+    appendLog_({ MaKH: ma, HinhThuc: 'Hệ thống', NoiDung: 'Khôi phục từ lưu trữ', NguoiGhi: user.email });
+    return { ok: true, customer: pub_(findCustomerFast_(ma)) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+/** Bật / tắt tự lưu trữ hàng tháng (2 giờ sáng ngày 1). */
+function setArchiveAuto_(on) {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'autoArchive') ScriptApp.deleteTrigger(t); });
+  if (on) ScriptApp.newTrigger('autoArchive').timeBased().onMonthDay(1).atHour(2).create();
+  PropertiesService.getScriptProperties().setProperty('ARCH_AUTO', on ? '1' : '0');
+  return archiveInfo_();
+}
+/** Chạy theo lịch hàng tháng (không gọi từ app). */
+function autoArchive() { runArchive_('Tự động'); }
