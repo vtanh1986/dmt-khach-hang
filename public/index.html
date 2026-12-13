@@ -1087,7 +1087,16 @@ function loadCare(force) {
       CARE.loading = false; CARE.data = { rows: r.rows || [], fv: String(r.fv || S.fv), logRow: S.logRow };
       IDB.put('care:v1', CARE.data);
       if (S.tab === 'report' && !S.view) renderReport();
-    }, function () { CARE.loading = false; });
+    }, function (e) {
+      CARE.loading = false;
+      // Máy chủ chưa cập nhật Code.gs mới: tạm đếm trên các ghi chép đang có trên máy
+      if (errMsg(e).indexOf('Thao tác không hợp lệ') >= 0) {
+        var rows = [];
+        Object.keys(S.logs).forEach(function (ma) { (S.logs[ma] || []).forEach(function (l) { if (l.HinhThuc !== 'Hệ thống' && !l._pending) rows.push([ma, String(l.Ngay).slice(0, 10), String(l.NguoiGhi || '').toLowerCase()]); }); });
+        CARE.data = { rows: rows, fv: S.fv, old: true };
+        if (S.tab === 'report' && !S.view) renderReport();
+      }
+    });
   };
   if (CARE.data) go(); else IDB.get('care:v1').then(function (d) {
     if (d && d.rows) { CARE.data = d; if (S.tab === 'report' && !S.view) renderReport(); }
