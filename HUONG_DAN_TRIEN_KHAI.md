@@ -50,8 +50,14 @@ App gồm 2 phần:
 - Chỉ chia sẻ file Google Sheet gốc cho quản lý.
 
 ## Ảnh & file PDF của khách (Google Drive)
-- Mỗi khách: tối đa **5 ảnh** + **3 file PDF** (mỗi file ≤ 20 MB). Ảnh được nén trên điện thoại (cạnh dài 1600px) trước khi gửi.
+- Mỗi khách: tối đa **5 ảnh** + **5 video** (mỗi video ≤ 90 giây, ≤ 30 MB) + **3 file PDF** (mỗi file ≤ 20 MB). Mỗi file đặt được tên / nội dung (bấm dòng tên dưới ảnh/video, hoặc nút ✏️ ở file PDF). Ảnh được nén trên điện thoại (cạnh dài 1600px) trước khi gửi.
 - File nằm trong thư mục Drive **"Solar Sông Lam – Tệp khách hàng"** của tài khoản chạy Apps Script, mỗi khách 1 thư mục con. Danh sách file ở sheet **TepDinhKem**.
 - Thay / xóa file, xóa khách → file vào **Thùng rác Google Drive**, Google tự xóa hẳn sau 30 ngày (khôi phục được trong thời gian đó).
 - Lần đầu bật tính năng: dán Code.gs mới → chọn hàm **setupFiles** → bấm **Chạy** → **Cho phép** quyền Google Drive → rồi **Triển khai → Quản lý bản triển khai → ✏️ → Phiên bản mới → Triển khai**.
-- Đổi tên hoặc thêm loại ảnh / loại PDF (vd thêm "Bản vẽ"): sửa dòng `NhomAnh` và `NhomPDF` trong sheet **CauHinh** (cách nhau bằng dấu `;`).
+- Đổi tên hoặc thêm loại ảnh / video / PDF (vd thêm "Bản vẽ"): sửa dòng `NhomAnh`, `NhomVideo`, `NhomPDF` trong sheet **CauHinh** (cách nhau bằng dấu `;`).
+
+### Video
+- **Quay ngay trong app**: camera sau, 720p, tự dừng ở 90 giây, ~10 MB/phút. Xem lại trước khi lưu.
+- **Chọn video có sẵn**: MP4 / MOV / WebM, tối đa 30 MB và 90 giây (video từ app camera của điện thoại thường rất nặng — nên quay trong app).
+- File > 8 MB được lưu qua Drive API (không giải mã trong bộ nhớ Apps Script); mở video/PDF lớn được tải từng phần 6 MB.
+- Sau khi dán Code.gs mới: chạy **setupFiles** một lần — nhật ký sẽ báo "✅ Tải file lớn … hoạt động".

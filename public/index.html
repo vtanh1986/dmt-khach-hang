@@ -156,6 +156,14 @@
   .ft .tb{position:absolute;top:4px;right:4px;display:flex;gap:4px}
   .ft .tb button{border:0;border-radius:8px;background:rgba(255,255,255,.92);width:28px;height:28px;font-size:14px;cursor:pointer;padding:0;box-shadow:0 1px 3px rgba(0,0,0,.2)}
   .ft .up{position:absolute;inset:0;background:rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--sun-d)}
+  .ft .cap[data-act]{cursor:pointer;padding:4px 5px}
+  .ft .play{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:38px;height:38px;border-radius:50%;background:rgba(15,23,42,.6);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;cursor:pointer;padding-left:3px}
+  .fsub{font-size:12px;font-weight:700;color:var(--muted);margin:10px 0 6px;text-transform:uppercase;letter-spacing:.03em}
+  .fsub .muted{text-transform:none;font-weight:400;letter-spacing:0}
+  .rec video{width:100%;max-height:55vh;background:#000;border-radius:10px;display:block}
+  .rec .rbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+  .rec .rt{font-variant-numeric:tabular-nums;font-weight:700;font-size:18px}
+  .rec .rt.on{color:var(--red)} .rec .rt.on::before{content:'● ';}
   .ft.add{border:2px dashed #cbd5e1;background:#fff;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);font-size:13px;text-align:center;gap:2px}
   .ft.add .ic{font-size:24px}
   .fpdf{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:10px;background:#fff}
@@ -1462,7 +1470,8 @@ function renderDetail() {
 /* ============================================================
    ẢNH & PDF CỦA KHÁCH: tối đa 5 ảnh + 1 PDF. Ảnh được nén trên máy trước khi gửi.
    ============================================================ */
-var FILE_MAX_IMG = 5, FILE_MAX_PDF = 3, PDF_MAX = 20 * 1024 * 1024;
+var FILE_MAX_IMG = 5, FILE_MAX_PDF = 3, FILE_MAX_VIDEO = 5, PDF_MAX = 20 * 1024 * 1024, VIDEO_MAX = 30 * 1024 * 1024, VIDEO_MAX_SEC = 90;
+var CHUNK = 6291456; // 6 MB (chia hết cho 3 → các đoạn base64 nối thẳng được)
 S.files = {};
 /* Kho trên máy (IndexedDB): danh sách + ảnh nhỏ của từng khách, ảnh/PDF đã mở.
    Mã file không bao giờ đổi (thay file = mã mới) nên bản lưu trên máy luôn đúng. */
@@ -1495,7 +1504,7 @@ var IDB = (function () {
   };
 })();
 // Ảnh/PDF đầy đủ: giữ tối đa ~60 MB gần nhất trên máy
-var FULL_CAP = 60 * 1024 * 1024, fullMem = {};
+var FULL_CAP = 200 * 1024 * 1024, fullMem = {};
 function fullGet(id) {
   if (fullMem[id]) return Promise.resolve(fullMem[id]);
   return IDB.get('full:' + id).then(function (v) { if (v) fullMem[id] = v; return v; });
@@ -1517,30 +1526,43 @@ function saveFilesLocal(ma) {
   if (st && st.list) IDB.put('list:' + ma, { stamp: st.stamp, list: st.list.filter(function (f) { return !f._up; }) });
 }
 function fmtSize(n) { n = Number(n) || 0; return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+function fileTitle(f) { return f.TieuDe || f.Nhom || ''; }
 function filesHtml(c) {
-  var head = '<div class="fh"><b>📎 Ảnh & tài liệu</b>';
-  if (/^TMP/.test(c.MaKH)) return '<div class="card files">' + head + '</div><div class="muted small">Lưu xong khách hàng là thêm được ảnh và PDF.</div></div>';
+  var head = '<div class="fh"><b>📎 Ảnh, video & tài liệu</b>';
+  if (/^TMP/.test(c.MaKH)) return '<div class="card files">' + head + '</div><div class="muted small">Lưu xong khách hàng là thêm được ảnh, video và PDF.</div></div>';
   var st = S.files[c.MaKH];
   if (!st || !st.list) {
     return '<div class="card files">' + head + '</div><div class="muted small">' + (st && st.err ? '⚠️ ' + esc(st.err) + ' <a href="#" data-act="reloadFiles">Thử lại</a>' : 'Đang tải ảnh và tài liệu…') + '</div></div>';
   }
-  var imgs = st.list.filter(function (f) { return f.Loai === 'img'; }), pdfs = st.list.filter(function (f) { return f.Loai === 'pdf'; });
-  var tiles = imgs.map(function (f) {
-    return '<div class="ft">' + (f.thumb ? '<img src="' + f.thumb + '" alt="" data-act="viewFile" data-id="' + esc(f.MaTep) + '">' : '<div class="up" data-act="viewFile" data-id="' + esc(f.MaTep) + '">🖼️</div>') +
-      '<div class="cap">' + esc(f.Nhom) + '</div>' +
+  var by = function (k) { return st.list.filter(function (f) { return f.Loai === k; }); };
+  var imgs = by('img'), vids = by('video'), pdfs = by('pdf');
+  var tile = function (f, kind) {
+    var id = esc(f.MaTep), vid = kind === 'video';
+    return '<div class="ft' + (vid ? ' vid' : '') + '">' +
+      (f.thumb ? '<img src="' + f.thumb + '" alt="" data-act="viewFile" data-id="' + id + '">' : '<div class="up" data-act="viewFile" data-id="' + id + '">' + (vid ? '🎥' : '🖼️') + '</div>') +
+      (vid && !f._up ? '<span class="play" data-act="viewFile" data-id="' + id + '">▶</span>' : '') +
+      // Bấm vào dòng tên dưới ảnh để đặt / sửa tên
+      '<div class="cap"' + (f._up ? '' : ' data-act="renFile" data-id="' + id + '"') + ' title="Bấm để đặt tên">' + (f._up ? '' : '✏️ ') + esc(fileTitle(f)) + '</div>' +
       (f._up ? '<div class="up">⏳ ' + (f._pct ? f._pct + '%' : 'Đang tải') + '</div>' :
-        '<div class="tb"><button title="Thay ảnh" data-act="replImg" data-id="' + esc(f.MaTep) + '">🔄</button><button title="Xóa ảnh" data-act="delFile" data-id="' + esc(f.MaTep) + '">🗑️</button></div>') +
+        '<div class="tb"><button title="Thay" data-act="' + (vid ? 'replVid' : 'replImg') + '" data-id="' + id + '">🔄</button><button title="Xóa" data-act="delFile" data-id="' + id + '">🗑️</button></div>') +
       '</div>';
-  }).join('');
+  };
+  var tiles = imgs.map(function (f) { return tile(f, 'img'); }).join('');
   if (imgs.length < FILE_MAX_IMG) tiles += '<div class="ft add" data-act="addImg"><span class="ic">📷</span>Thêm ảnh</div>';
+  var vtiles = vids.map(function (f) { return tile(f, 'video'); }).join('');
+  if (vids.length < FILE_MAX_VIDEO) vtiles += '<div class="ft add" data-act="addVid"><span class="ic">🎥</span>Quay / thêm video</div>';
   var pdf = pdfs.map(function (f) {
-    return '<div class="fpdf"><span style="font-size:24px">📄</span><div class="nm"><div><b>' + esc(f.Nhom) + '</b> · ' + esc(f.TenFile) + '</div>' +
+    var id = esc(f.MaTep);
+    return '<div class="fpdf"><span style="font-size:24px">📄</span><div class="nm"><div>' +
+      (f.TieuDe ? '<b>' + esc(f.TieuDe) + '</b> · ' + esc(f.Nhom) : '<b>' + esc(f.Nhom) + '</b> · ' + esc(f.TenFile)) + '</div>' +
       '<div class="muted">' + (f._up ? '⏳ Đang tải lên… ' + (f._pct ? f._pct + '%' : '') : fmtSize(f.KichThuoc) + ' · ' + esc(fmtDate(f.NgayTai))) + '</div></div>' +
-      (f._up ? '' : '<button class="btn sm" data-act="viewFile" data-id="' + esc(f.MaTep) + '">Xem</button><button class="btn sm" data-act="replPdf" data-id="' + esc(f.MaTep) + '" title="Thay file PDF này">🔄</button><button class="btn sm" data-act="delFile" data-id="' + esc(f.MaTep) + '" title="Xóa">🗑️</button>') + '</div>';
+      (f._up ? '' : '<button class="btn sm" data-act="viewFile" data-id="' + id + '">Xem</button><button class="btn sm" data-act="renFile" data-id="' + id + '" title="Đặt tên">✏️</button><button class="btn sm" data-act="replPdf" data-id="' + id + '" title="Thay file PDF này">🔄</button><button class="btn sm" data-act="delFile" data-id="' + id + '" title="Xóa">🗑️</button>') + '</div>';
   }).join('');
   if (pdfs.length < FILE_MAX_PDF) pdf += '<div class="fpdf add" data-act="addPdf">📄 ' + (pdfs.length ? 'Thêm file PDF (còn ' + (FILE_MAX_PDF - pdfs.length) + ')' : 'Tải file PDF (báo giá, hợp đồng…)') + ' – tối đa 20 MB/file</div>';
-  return '<div class="card files">' + head + '<span class="muted small">Ảnh ' + imgs.length + '/' + FILE_MAX_IMG + ' · PDF ' + pdfs.length + '/' + FILE_MAX_PDF + '</span></div>' +
-    '<div class="fgrid">' + tiles + '</div>' + pdf + '</div>';
+  return '<div class="card files">' + head + '<span class="muted small">Ảnh ' + imgs.length + '/' + FILE_MAX_IMG + ' · Video ' + vids.length + '/' + FILE_MAX_VIDEO + ' · PDF ' + pdfs.length + '/' + FILE_MAX_PDF + '</span></div>' +
+    '<div class="fsub">Ảnh</div><div class="fgrid">' + tiles + '</div>' +
+    '<div class="fsub">Video <span class="muted">(tối đa 90 giây, 30 MB)</span></div><div class="fgrid">' + vtiles + '</div>' +
+    '<div class="fsub">Tài liệu PDF</div>' + pdf + '</div>';
 }
 function filesBusy(ma) { var st = S.files[ma]; return st && st.list && st.list.some(function (f) { return f._up; }); }
 function ensureFiles(c) {
@@ -1593,6 +1615,7 @@ function fileById(ma, id) { var st = S.files[ma]; return st && st.list && st.lis
 
 // Chọn ảnh/PDF: hỏi loại tệp + chụp hoặc chọn từ máy
 function pickerModal(kind, replaceId) {
+  if (kind === 'video') return videoPicker(replaceId);
   var ma = S.detail.customer.MaKH, img = kind === 'img';
   var groups = (img ? S.cfg.NhomAnh : S.cfg.NhomPDF) || ['Khác'];
   var old = replaceId ? fileById(ma, replaceId) : null;
@@ -1600,6 +1623,7 @@ function pickerModal(kind, replaceId) {
   var left = max - st.list.filter(function (f) { return f.Loai === kind; }).length;
   openModal('<h3 style="margin:0 0 10px">' + (img ? (old ? '🔄 Thay ảnh' : '📷 Thêm ảnh') : (old ? '🔄 Thay file PDF' : '📄 Tải file PDF')) + '</h3>' +
     '<div><label for="pk_Nhom">Loại ' + (img ? 'ảnh' : 'tài liệu') + '</label><select id="pk_Nhom">' + optionsKV(groups.map(function (g) { return [g, g]; }), old ? old.Nhom : groups[0]) + '</select></div>' +
+    nameField(old) +
     (old ? '<div class="small muted" style="margin-top:6px">' + (img ? 'Ảnh' : 'File PDF') + ' cũ sẽ được thay khi file mới tải lên xong (file cũ vào Thùng rác Drive, 30 ngày sau tự xóa).</div>' : '') +
     '<div class="pick">' + (img ?
       '<label><input type="file" id="pk_cam" accept="image/*" capture="environment"><span class="ic">📷</span>Chụp ảnh</label>' +
@@ -1610,16 +1634,169 @@ function pickerModal(kind, replaceId) {
   ['pk_cam', 'pk_pick'].forEach(function (id) {
     var el = $(id); if (!el) return;
     el.addEventListener('change', function () {
-      var files = Array.prototype.slice.call(el.files || []), nhom = $('pk_Nhom').value;
+      var files = Array.prototype.slice.call(el.files || []), nhom = $('pk_Nhom').value, ten = ($('pk_Ten').value || '').trim();
       if (!files.length) return;
       closeModal();
       if (!old && files.length > left) {
         toast('Chỉ thêm được ' + left + (img ? ' ảnh' : ' file PDF') + ' nữa — đã lấy ' + left + ' file đầu', 'err');
         files = files.slice(0, left);
       }
-      files.forEach(function (f, i) { (img ? uploadImage : uploadPdf)(ma, f, nhom, i === 0 ? replaceId : null); });
+      files.forEach(function (f, i) { (img ? uploadImage : uploadPdf)(ma, f, nhom, i === 0 ? replaceId : null, files.length > 1 && ten ? ten + ' (' + (i + 1) + ')' : ten); });
     });
   });
+}
+function nameField(old) {
+  return '<div style="margin-top:8px"><label for="pk_Ten">Tên / nội dung <span class="muted">(không bắt buộc)</span></label>' +
+    '<input id="pk_Ten" maxlength="120" placeholder="vd: Mái nhà phía Đông, Tủ điện tầng 1…" value="' + esc(old && old.TieuDe || '') + '"></div>';
+}
+/* ---------- VIDEO: quay ngay trong app (720p, ~10 MB/phút) hoặc chọn video có sẵn ≤ 30 MB, tối đa 90 giây ---------- */
+var REC = { stream: null, rec: null, chunks: [], timer: null, t0: 0, blob: null, thumb: '' };
+function recStop() {
+  try { if (REC.rec && REC.rec.state !== 'inactive') REC.rec.stop(); } catch (e) {}
+  if (REC.stream) REC.stream.getTracks().forEach(function (t) { t.stop(); });
+  REC.stream = null; clearInterval(REC.timer);
+}
+function videoPicker(replaceId) {
+  var ma = S.detail.customer.MaKH, st = S.files[ma];
+  var old = replaceId ? fileById(ma, replaceId) : null;
+  var left = FILE_MAX_VIDEO - st.list.filter(function (f) { return f.Loai === 'video'; }).length;
+  var groups = S.cfg.NhomVideo || ['Hiện trạng công trình', 'Khác'];
+  var canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  openModal('<h3 style="margin:0 0 10px">' + (old ? '🔄 Thay video' : '🎥 Thêm video') + '</h3>' +
+    '<div><label for="pk_Nhom">Loại video</label><select id="pk_Nhom">' + optionsKV(groups.map(function (g) { return [g, g]; }), old ? old.Nhom : groups[0]) + '</select></div>' +
+    nameField(old) +
+    (old ? '<div class="small muted" style="margin-top:6px">Video cũ sẽ được thay khi video mới tải lên xong (video cũ vào Thùng rác Drive, 30 ngày sau tự xóa).</div>' : '') +
+    '<div class="pick">' +
+    (canRec ? '<label data-act="recOpen" data-id="' + esc(replaceId || '') + '"><span class="ic">🎥</span>Quay ngay</label>' : '') +
+    '<label' + (canRec ? '' : ' style="grid-column:1/-1"') + '><input type="file" id="pk_vid" accept="video/*"><span class="ic">📁</span>Chọn video có sẵn</label></div>' +
+    '<div class="small muted" style="margin-top:8px">Tối đa ' + VIDEO_MAX_SEC + ' giây, 30 MB. Quay ngay trong app sẽ tự thu gọn (~10 MB/phút); video quay bằng camera điện thoại thường rất nặng.' +
+    (old ? '' : ' Còn thêm được ' + left + ' video.') + '</div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn block" data-act="closeModal">Đóng</button></div>');
+  $('pk_vid').addEventListener('change', function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    var nhom = $('pk_Nhom').value, ten = ($('pk_Ten').value || '').trim();
+    closeModal();
+    checkVideoFile(f).then(function (info) { uploadVideo(ma, f, f.type, nhom, ten, replaceId, info.thumb); }, function (e) { toast(errMsg(e), 'err'); });
+  });
+}
+// Đọc thời lượng + chụp khung hình làm ảnh nhỏ
+function videoInfo(blob) {
+  return new Promise(function (resolve) {
+    var v = document.createElement('video'), url = URL.createObjectURL(blob), done = false;
+    v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.src = url;
+    var finish = function (thumb) { if (done) return; done = true; var d = v.duration; URL.revokeObjectURL(url); resolve({ duration: isFinite(d) ? d : 0, thumb: thumb || '' }); };
+    var grab = function () {
+      try {
+        var w = v.videoWidth, h = v.videoHeight; if (!w || !h) return finish('');
+        var k = Math.min(1, 240 / Math.max(w, h)), cv = document.createElement('canvas');
+        cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+        cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+        finish(cv.toDataURL('image/jpeg', 0.6));
+      } catch (e) { finish(''); }
+    };
+    v.onloadeddata = function () { try { v.currentTime = Math.min(0.5, (v.duration || 1) / 2); } catch (e) { grab(); } };
+    v.onseeked = grab;
+    v.onerror = function () { finish(''); };
+    setTimeout(function () { finish(''); }, 6000);
+  });
+}
+function checkVideoFile(f) {
+  if (!/^video\//.test(f.type || '') && !/\.(mp4|mov|webm|m4v)$/i.test(f.name || '')) return Promise.reject(new Error('Chỉ nhận file video (MP4, MOV, WebM)'));
+  if (f.size > VIDEO_MAX) return Promise.reject(new Error('Video quá lớn (' + fmtSize(f.size) + '). Tối đa 30 MB — hãy dùng "Quay ngay" trong app để video nhẹ hơn.'));
+  return videoInfo(f).then(function (info) {
+    if (info.duration > VIDEO_MAX_SEC + 0.5) throw new Error('Video dài ' + Math.round(info.duration) + ' giây. Tối đa ' + VIDEO_MAX_SEC + ' giây.');
+    return info;
+  });
+}
+function recMime() {
+  var c = ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  for (var i = 0; i < c.length; i++) if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(c[i])) return c[i];
+  return '';
+}
+function recOpen(replaceId, ctx) {
+  REC.ctx = ctx || { ma: S.detail.customer.MaKH, nhom: $('pk_Nhom').value, ten: ($('pk_Ten').value || '').trim(), replaceId: replaceId || null };
+  REC.blob = null;
+  openModal('<div class="rec"><h3 style="margin:0 0 8px">🎥 Quay video</h3><video id="recV" playsinline muted autoplay></video>' +
+    '<div class="rbar"><span class="rt" id="recT">0:00 / 1:30</span><span class="small muted" id="recMsg">Đang mở camera…</span></div>' +
+    '<div class="row" style="margin-top:10px;gap:8px"><button class="btn block" data-act="recCancel">Hủy</button>' +
+    '<button class="btn primary block" id="recBtn" data-act="recToggle" disabled>⏺ Bắt đầu quay</button></div></div>');
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } }, audio: true })
+    .catch(function () { return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }); })
+    .then(function (stream) {
+      REC.stream = stream;
+      var v = $('recV'); if (!v) { recStop(); return; }
+      v.srcObject = stream; v.play && v.play().catch(function () {});
+      $('recBtn').disabled = false; $('recMsg').textContent = 'Sẵn sàng';
+    }, function (e) {
+      var m = $('recMsg'); if (m) { m.textContent = 'Không mở được camera: ' + (e && e.name === 'NotAllowedError' ? 'bạn chưa cho phép dùng camera.' : errMsg(e)); m.style.color = 'var(--red)'; }
+    });
+}
+function fmtSec(t) { t = Math.floor(t); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); }
+function recToggle() {
+  if (REC.rec && REC.rec.state === 'recording') { REC.rec.stop(); return; }
+  var mime = recMime(), opts = { videoBitsPerSecond: 1200000, audioBitsPerSecond: 64000 };
+  if (mime) opts.mimeType = mime;
+  try { REC.rec = new MediaRecorder(REC.stream, opts); } catch (e) { REC.rec = new MediaRecorder(REC.stream); }
+  REC.chunks = [];
+  REC.rec.ondataavailable = function (e) { if (e.data && e.data.size) REC.chunks.push(e.data); };
+  REC.rec.onstop = function () {
+    clearInterval(REC.timer);
+    var v = $('recV'), thumb = '';
+    try { // khung hình cuối làm ảnh nhỏ
+      var w = v.videoWidth, h = v.videoHeight, k = Math.min(1, 240 / Math.max(w, h)), cv = document.createElement('canvas');
+      cv.width = Math.round(w * k); cv.height = Math.round(h * k); cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+      thumb = cv.toDataURL('image/jpeg', 0.6);
+    } catch (e) {}
+    var type = (REC.rec.mimeType || mime || 'video/webm').split(';')[0];
+    REC.blob = new Blob(REC.chunks, { type: type }); REC.thumb = thumb; REC.dur = (Date.now() - REC.t0) / 1000;
+    if (REC.stream) REC.stream.getTracks().forEach(function (t) { t.stop(); }); REC.stream = null;
+    v.srcObject = null; v.muted = false; v.controls = true; v.src = URL.createObjectURL(REC.blob);
+    $('recT').classList.remove('on'); $('recT').textContent = fmtSec(REC.dur);
+    $('recMsg').textContent = fmtSize(REC.blob.size) + ' · xem lại rồi bấm Lưu';
+    $('recBtn').outerHTML = '<button class="btn primary block" data-act="recSave">💾 Lưu video</button>';
+    var c = document.querySelector('[data-act=recCancel]'); if (c) { c.textContent = '↺ Quay lại'; c.dataset.act = 'recRetry'; }
+  };
+  REC.rec.start(1000); REC.t0 = Date.now();
+  $('recBtn').textContent = '⏹ Dừng'; $('recMsg').textContent = 'Đang quay…'; $('recT').classList.add('on');
+  REC.timer = setInterval(function () {
+    var t = (Date.now() - REC.t0) / 1000, el = $('recT');
+    if (el) el.textContent = fmtSec(t) + ' / ' + fmtSec(VIDEO_MAX_SEC);
+    if (t >= VIDEO_MAX_SEC && REC.rec.state === 'recording') REC.rec.stop(); // tự dừng ở 90 giây
+  }, 250);
+}
+function recSave() {
+  var x = REC.ctx, blob = REC.blob; if (!x || !blob) return;
+  if (blob.size > VIDEO_MAX) { toast('Video quá lớn (' + fmtSize(blob.size) + '). Tối đa 30 MB.', 'err'); return; }
+  closeModal();
+  var ext = /mp4/.test(blob.type) ? '.mp4' : '.webm';
+  uploadVideo(x.ma, blob, blob.type, x.nhom, x.ten, x.replaceId, REC.thumb, 'video' + ext);
+}
+function uploadVideo(ma, blob, mime, nhom, ten, replaceId, thumb, fname) {
+  var tmpId = 'UP' + (++upSeq), rd = new FileReader();
+  rd.onload = function () {
+    var old = replaceId ? fileById(ma, replaceId) : null;
+    var row = { MaTep: tmpId, MaKH: ma, Loai: 'video', Nhom: nhom, TieuDe: ten || '', thumb: thumb || '', KichThuoc: blob.size, _up: true, _pct: 0 };
+    if (old) { S.files[ma].list = S.files[ma].list.map(function (f) { return f === old ? row : f; }); rerenderFiles(ma); }
+    else addUpTile(ma, row);
+    sendFile(ma, tmpId, { MaKH: ma, Loai: 'video', Nhom: nhom, TieuDe: ten || '', MimeType: mime || blob.type, TenFile: fname || blob.name || 'video',
+      data: String(rd.result).split(',')[1], thumb: thumb ? thumb.split(',')[1] : '', replace: replaceId || '' }, old);
+  };
+  rd.onerror = function () { toast('Không đọc được video', 'err'); };
+  rd.readAsDataURL(blob);
+}
+function renameFileUI(ma, id) {
+  var f = fileById(ma, id); if (!f) return;
+  var v = prompt('Tên / nội dung (để trống = bỏ tên):', f.TieuDe || '');
+  if (v === null) return;
+  v = v.trim().slice(0, 120);
+  if (v === (f.TieuDe || '')) return;
+  var before = f.TieuDe; f.TieuDe = v; rerenderFiles(ma); saveFilesLocal(ma);
+  call('renameFile', { MaTep: id, TieuDe: v }, { silent: true }).then(function (res) {
+    if (S.files[ma]) { S.files[ma].stamp = res.customer.TepCapNhat; saveFilesLocal(ma); }
+    upsertLocal(res.customer); saveCache();
+    if (S.detail && S.detail.customer.MaKH === ma) S.detail.customer = res.customer;
+    toast('Đã đặt tên', 'ok');
+  }, function (e) { f.TieuDe = before; rerenderFiles(ma); saveFilesLocal(ma); toast('Chưa đổi được tên: ' + fileErr(e), 'err'); });
 }
 function loadImageFile(file) {
   return new Promise(function (resolve, reject) {
@@ -1638,29 +1815,29 @@ function toJpeg(im, max, q) {
 var upSeq = 0;
 function addUpTile(ma, f) { var st = S.files[ma]; st.list = st.list.concat([f]); rerenderFiles(ma); }
 function setUpPct(ma, id, pct) { var f = fileById(ma, id); if (f && f._pct !== pct) { f._pct = pct; rerenderFiles(ma); } }
-function uploadImage(ma, file, nhom, replaceId) {
+function uploadImage(ma, file, nhom, replaceId, ten) {
   var tmpId = 'UP' + (++upSeq);
   loadImageFile(file).then(function (im) {
     var full = toJpeg(im, 1440, 0.78), thumb = toJpeg(im, 240, 0.6); // ~150–250 KB / ~8 KB
     URL.revokeObjectURL(im.src);
     var old = replaceId ? fileById(ma, replaceId) : null;
-    var tile = { MaTep: tmpId, MaKH: ma, Loai: 'img', Nhom: nhom, thumb: thumb, _up: true, _pct: 0 };
+    var tile = { MaTep: tmpId, MaKH: ma, Loai: 'img', Nhom: nhom, TieuDe: ten || '', thumb: thumb, _up: true, _pct: 0 };
     if (old) { S.files[ma].list = S.files[ma].list.map(function (f) { return f === old ? tile : f; }); rerenderFiles(ma); }
     else addUpTile(ma, tile);
-    return sendFile(ma, tmpId, { MaKH: ma, Loai: 'img', Nhom: nhom, TenFile: file.name || 'anh.jpg', data: full.split(',')[1], thumb: thumb.split(',')[1], replace: replaceId || '' }, old);
+    return sendFile(ma, tmpId, { MaKH: ma, Loai: 'img', Nhom: nhom, TieuDe: ten || '', TenFile: file.name || 'anh.jpg', data: full.split(',')[1], thumb: thumb.split(',')[1], replace: replaceId || '' }, old);
   }).catch(function (e) { toast(errMsg(e), 'err'); });
 }
-function uploadPdf(ma, file, nhom, replaceId) {
+function uploadPdf(ma, file, nhom, replaceId, ten) {
   if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) { toast('Chỉ nhận file PDF', 'err'); return; }
   if (file.size > PDF_MAX) { toast('File PDF quá lớn (' + fmtSize(file.size) + '). Tối đa 20 MB.', 'err'); return; }
   var tmpId = 'UP' + (++upSeq);
   var rd = new FileReader();
   rd.onload = function () {
     var old = replaceId ? fileById(ma, replaceId) : null;
-    var row = { MaTep: tmpId, MaKH: ma, Loai: 'pdf', Nhom: nhom, TenFile: file.name, KichThuoc: file.size, _up: true, _pct: 0 };
+    var row = { MaTep: tmpId, MaKH: ma, Loai: 'pdf', Nhom: nhom, TieuDe: ten || '', TenFile: file.name, KichThuoc: file.size, _up: true, _pct: 0 };
     if (old) { S.files[ma].list = S.files[ma].list.map(function (f) { return f === old ? row : f; }); rerenderFiles(ma); }
     else addUpTile(ma, row);
-    sendFile(ma, tmpId, { MaKH: ma, Loai: 'pdf', Nhom: nhom, TenFile: file.name, data: String(rd.result).split(',')[1], replace: replaceId || '' }, old);
+    sendFile(ma, tmpId, { MaKH: ma, Loai: 'pdf', Nhom: nhom, TieuDe: ten || '', TenFile: file.name, data: String(rd.result).split(',')[1], replace: replaceId || '' }, old);
   };
   rd.onerror = function () { toast('Không đọc được file', 'err'); };
   rd.readAsDataURL(file);
@@ -1684,12 +1861,12 @@ function sendFile(ma, tmpId, data, old) {
       saveFilesLocal(ma);
     }
     // Đã có sẵn file đầy đủ trên máy → mở xem tức thì, không phải tải lại
-    fullPut(res.file.MaTep, { mime: data.Loai === 'pdf' ? 'application/pdf' : 'image/jpeg', data: data.data });
+    fullPut(res.file.MaTep, { mime: res.file.MimeType || (data.Loai === 'pdf' ? 'application/pdf' : 'image/jpeg'), data: data.data });
     (res.removed || []).forEach(fullDel);
     upsertLocal(res.customer); saveCache();
     if (S.detail && S.detail.customer.MaKH === ma) S.detail.customer = res.customer;
     rerenderFiles(ma);
-    toast(data.Loai === 'pdf' ? 'Đã tải file PDF lên' : (old ? 'Đã thay ảnh' : 'Đã thêm ảnh'), 'ok');
+    toast(data.Loai === 'pdf' ? 'Đã tải file PDF lên' : data.Loai === 'video' ? (old ? 'Đã thay video' : 'Đã thêm video') : (old ? 'Đã thay ảnh' : 'Đã thêm ảnh'), 'ok');
   }, function (e) {
     var st = S.files[ma];
     if (st && st.list) st.list = st.list.map(function (f) { return f.MaTep === tmpId ? old : f; }).filter(Boolean);
@@ -1699,7 +1876,7 @@ function sendFile(ma, tmpId, data, old) {
 }
 function deleteFileUI(ma, id) {
   var f = fileById(ma, id); if (!f) return;
-  if (!confirm('Xóa ' + (f.Loai === 'pdf' ? 'file PDF' : 'ảnh') + ' "' + f.Nhom + '"?\nFile sẽ vào Thùng rác Google Drive và tự xóa hẳn sau 30 ngày.')) return;
+  if (!confirm('Xóa ' + (f.Loai === 'pdf' ? 'file PDF' : f.Loai === 'video' ? 'video' : 'ảnh') + ' "' + fileTitle(f) + '"?\nFile sẽ vào Thùng rác Google Drive và tự xóa hẳn sau 30 ngày.')) return;
   var st = S.files[ma], before = st.list;
   st.list = st.list.filter(function (x) { return x !== f; }); rerenderFiles(ma);
   call('deleteFile', { MaTep: id }, { silent: true }).then(function (res) {
@@ -1737,9 +1914,30 @@ document.addEventListener('mousedown', function (e) {
   var up = function () { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
   document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
 });
+/* Tải file về máy: nhỏ thì 1 lần, lớn (> 6 MB) thì từng phần 6 MB có hiện % */
+function fetchFull(f, onPct) {
+  var total = Number(f.KichThuoc) || 0;
+  if (total <= CHUNK) return call('getFile', { MaTep: f.MaTep }, { silent: true });
+  var parts = [], mime = f.MimeType;
+  var next = function (start) {
+    if (start >= total) return Promise.resolve({ mime: mime, data: parts.join('') });
+    return call('getFileChunk', { MaTep: f.MaTep, start: start, len: CHUNK }, { silent: true }).then(function (r) {
+      if (!r.data) throw new Error('Thiếu dữ liệu file');
+      parts.push(r.data); mime = r.mime || mime;
+      onPct && onPct(Math.min(99, Math.round((start + CHUNK) / total * 100)));
+      return next(start + CHUNK);
+    });
+  };
+  return next(0);
+}
 function viewFileUI(ma, id) {
   var f = fileById(ma, id); if (!f || f._up) return;
-  var cap = '<div class="small muted" style="margin:8px 0">' + esc(f.Nhom) + ' · ' + esc(fmtDate(f.NgayTai)) + '</div><div class="row"><button class="btn block" data-act="closeModal">Đóng</button></div>';
+  var cap = '<div class="small muted" style="margin:8px 0">' + (f.TieuDe ? '<b>' + esc(f.TieuDe) + '</b> · ' : '') + esc(f.Nhom) + ' · ' + esc(fmtDate(f.NgayTai)) + '</div><div class="row"><button class="btn block" data-act="closeModal">Đóng</button></div>';
+  var toBlob = function (d, type) {
+    var bin = atob(d.data), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: type });
+  };
   var showImg = function (src, sharp) {
     openModal('<div class="viewer" id="vwBox"><img id="vwImg" src="' + src + '" alt=""' + (sharp ? '' : ' style="filter:blur(1px)"') + '></div>' +
       (sharp ? '' : '<div class="small muted" id="vwNote" style="text-align:center;margin-top:6px">⏳ Đang tải ảnh nét…</div>') +
@@ -1749,28 +1947,33 @@ function viewFileUI(ma, id) {
     S.zoom = 1;
     $('vwImg').addEventListener('dblclick', function (e) { setZoom(S.zoom > 1 ? 1 : 2.5, e); });
   };
+  var showVideo = function (d) {
+    var url = URL.createObjectURL(toBlob(d, d.mime || f.MimeType || 'video/mp4'));
+    openModal('<div class="rec"><video controls playsinline autoplay src="' + url + '"></video></div>' +
+      '<a class="btn block" style="margin-top:8px" href="' + url + '" download="' + esc((fileTitle(f) || 'video') + (/webm/.test(d.mime || '') ? '.webm' : /quicktime/.test(d.mime || '') ? '.mov' : '.mp4')) + '">⬇️ Tải về máy</a>' + cap);
+  };
   var showPdf = function (d) {
-    var bin = atob(d.data), arr = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    var url = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
-    openModal('<h3 style="margin:0 0 8px">📄 ' + esc(f.Nhom) + '</h3><div class="small muted" style="margin-bottom:12px">' + esc(f.TenFile) + ' · ' + fmtSize(f.KichThuoc) + '</div>' +
+    var url = URL.createObjectURL(toBlob(d, 'application/pdf'));
+    openModal('<h3 style="margin:0 0 8px">📄 ' + esc(f.TieuDe || f.Nhom) + '</h3><div class="small muted" style="margin-bottom:12px">' + esc(f.TenFile) + ' · ' + fmtSize(f.KichThuoc) + '</div>' +
       '<a class="btn primary block" href="' + url + '" target="_blank" rel="noopener">Mở file PDF</a>' +
       '<a class="btn block" style="margin-top:8px" href="' + url + '" download="' + esc(f.TenFile || 'tai-lieu.pdf') + '">⬇️ Tải về máy</a>' +
       '<div class="row" style="margin-top:8px"><button class="btn block" data-act="closeModal">Đóng</button></div>');
   };
   var token = S.viewTok = (S.viewTok || 0) + 1;
-  if (f.Loai === 'img') {
-    if (f.thumb) showImg(f.thumb, false); else openModal('<div class="empty">⏳ Đang mở ảnh…</div>');
-  } else openModal('<div class="empty">⏳ Đang mở file PDF…</div>');
+  var what = f.Loai === 'pdf' ? 'file PDF' : f.Loai === 'video' ? 'video' : 'ảnh';
+  if (f.Loai === 'img' && f.thumb) showImg(f.thumb, false);
+  else openModal('<div class="empty">⏳ Đang mở ' + what + '… <span id="vwPctDl"></span></div>');
   fullGet(id).then(function (d) {
     if (d) return d;
-    return call('getFile', { MaTep: id }, { silent: true }).then(function (r) { fullPut(id, { mime: r.mime, data: r.data }); return r; });
+    return fetchFull(f, function (p) { var el = $('vwPctDl'); if (el && token === S.viewTok) el.textContent = p + '%'; })
+      .then(function (r) { fullPut(id, { mime: r.mime, data: r.data }); return r; });
   }).then(function (d) {
     if (token !== S.viewTok || $('modal').classList.contains('hidden')) return; // đã đóng / mở file khác
     if (f.Loai === 'img') {
       var im = $('vwImg'), src = 'data:' + (d.mime || 'image/jpeg') + ';base64,' + d.data;
       if (im) { im.src = src; im.style.filter = ''; var n = $('vwNote'); if (n) n.remove(); } else showImg(src, true);
-    } else showPdf(d);
+    } else if (f.Loai === 'video') showVideo(d);
+    else showPdf(d);
   }, function (e) { if (token === S.viewTok) { closeModal(); toast('Không mở được: ' + fileErr(e), 'err'); } });
 }
 
@@ -2081,7 +2284,7 @@ function normPhone(p) {
    MODAL: GHI CHĂM SÓC
    ============================================================ */
 function openModal(html) { $('modalBody').innerHTML = html; $('modal').classList.remove('hidden'); }
-function closeModal() { $('modal').classList.add('hidden'); $('modal').classList.remove('fullview'); $('modalBody').innerHTML = ''; }
+function closeModal() { if (typeof recStop === 'function') recStop(); $('modal').classList.add('hidden'); $('modal').classList.remove('fullview'); $('modalBody').innerHTML = ''; }
 function openLogForm() {
   var c = S.detail.customer;
   openModal(
@@ -2474,6 +2677,14 @@ var ACTIONS = {
   addImg: function () { pickerModal('img'); },
   replImg: function (ds) { pickerModal('img', ds.id); },
   addPdf: function () { pickerModal('pdf'); },
+  addVid: function () { pickerModal('video'); },
+  replVid: function (ds) { pickerModal('video', ds.id); },
+  renFile: function (ds) { renameFileUI(S.detail.customer.MaKH, ds.id); },
+  recOpen: function (ds) { recOpen(ds.id); },
+  recToggle: function () { recToggle(); },
+  recSave: function () { recSave(); },
+  recRetry: function () { var x = REC.ctx; recStop(); recOpen(x.replaceId, x); }, // quay lại từ đầu
+  recCancel: function () { recStop(); closeModal(); },
   replPdf: function (ds) { pickerModal('pdf', ds.id); },
   delFile: function (ds) { deleteFileUI(S.detail.customer.MaKH, ds.id); },
   viewFile: function (ds) { viewFileUI(S.detail.customer.MaKH, ds.id); },

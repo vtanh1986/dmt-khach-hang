@@ -28,10 +28,10 @@ const HEADERS = {
     'LoaiMai', 'DienTichMai_m2', 'CongSuatDuKien_kWp',
     'GiaiDoan', 'LyDoTuChoi', 'NhanVienPhuTrach', 'NgayLienHeTiep', 'GhiChu',
     'NgayTao', 'NguoiTao', 'NgayCapNhat', 'DaXoa',
-    'DaTiepNhan', 'NgayGiao', 'NguoiGiao', 'CapNhatMs', 'SoAnh', 'SoPDF', 'TepCapNhat', 'NgayChot'
+    'DaTiepNhan', 'NgayGiao', 'NguoiGiao', 'CapNhatMs', 'SoAnh', 'SoPDF', 'TepCapNhat', 'NgayChot', 'SoVideo'
   ],
   ChamSoc: ['MaCS', 'MaKH', 'Ngay', 'HinhThuc', 'NoiDung', 'KetQua', 'GiaiDoanSau', 'NgayHenTiep', 'NguoiGhi'],
-  TepDinhKem: ['MaTep', 'MaKH', 'Loai', 'Nhom', 'TenFile', 'MimeType', 'KichThuoc', 'FileId', 'ThumbId', 'NgayTai', 'NguoiTai'],
+  TepDinhKem: ['MaTep', 'MaKH', 'Loai', 'Nhom', 'TenFile', 'MimeType', 'KichThuoc', 'FileId', 'ThumbId', 'NgayTai', 'NguoiTai', 'TieuDe'],
   CauHinh: ['Khoa', 'GiaTri', 'MoTa']
 };
 
@@ -66,7 +66,8 @@ const DEFAULT_CONFIG = [
   ['SoNgayDangNhap', '30', 'Số ngày giữ đăng nhập trên mỗi thiết bị'],
   ['ChuKyDongBo', '10', 'Số giây giữa 2 lần app tự kiểm tra dữ liệu mới khi đang dùng (tối thiểu 5). Để lâu không thao tác app tự hỏi thưa hơn (30 giây, rồi 1 phút)'],
   ['NhomAnh', 'Mái nhà / mặt bằng;Hóa đơn tiền điện;Công tơ / tủ điện;Nghiệm thu / bàn giao;Khác', 'Loại ảnh của khách hàng'],
-  ['NhomPDF', 'Báo giá;Hợp đồng;Bản vẽ;Khác', 'Loại tài liệu PDF của khách hàng']
+  ['NhomPDF', 'Báo giá;Hợp đồng;Bản vẽ;Khác', 'Loại tài liệu PDF của khách hàng'],
+  ['NhomVideo', 'Hiện trạng công trình;Mái nhà / mặt bằng;Lắp đặt;Nghiệm thu / bàn giao;Khác', 'Loại video của khách hàng']
 ];
 
 // Client ID Google (OAuth "Web application") dùng cho nút "Đăng nhập bằng Google".
@@ -331,7 +332,7 @@ function userInfo_(u) {
 // ============================================================
 // Các thao tác làm thay đổi dữ liệu → tăng "phiên bản dữ liệu" để máy khác biết mà cập nhật ngay.
 // FULL: thay đổi kiểu "cả bảng" (gộp khách, sửa người dùng) → máy khác tải lại toàn bộ thay vì chỉ phần thay đổi.
-const WRITE_ACTIONS = ['saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser', 'uploadFile', 'deleteFile'];
+const WRITE_ACTIONS = ['saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser', 'uploadFile', 'deleteFile', 'renameFile'];
 const FULL_ACTIONS = ['mergeCustomers', 'saveUser'];
 
 function api(token, action, data) {
@@ -440,6 +441,8 @@ function apiRun_(user, token, action, data) {
     case 'uploadFile': return uploadFile_(user, data);
     case 'deleteFile': return deleteFile_(user, data.MaTep);
     case 'getFile': return getFile_(user, data.MaTep);
+    case 'getFileChunk': return getFileChunk_(user, data.MaTep, Number(data.start) || 0, Number(data.len) || 0);
+    case 'renameFile': return renameFile_(user, data.MaTep, data.TieuDe);
     case 'resolveMapLink': return resolveMapLink_(data.url);
     case 'logout':
       PropertiesService.getScriptProperties().deleteProperty('S_' + sha256_(token));
@@ -661,7 +664,7 @@ function deleteCustomer_(user, ma) {
   try {
     ensureCols_(SHEET.CUSTOMERS);
     const rec = findCustomerFast_(ma);
-    updateCells_(SHEET.CUSTOMERS, rec._row, { DaXoa: true, NgayCapNhat: nowStr_(), CapNhatMs: Date.now(), SoAnh: 0, SoPDF: 0 }, rec);
+    updateCells_(SHEET.CUSTOMERS, rec._row, { DaXoa: true, NgayCapNhat: nowStr_(), CapNhatMs: Date.now(), SoAnh: 0, SoPDF: 0, SoVideo: 0 }, rec);
     removeAllFiles_(ma); // ảnh + PDF của khách vào Thùng rác Drive (tự xóa hẳn sau 30 ngày)
     return { ok: true };
   } finally {
@@ -985,7 +988,7 @@ function getConfig_() {
       cachePut_(CACHE_CFG, map, 300);
     } catch (e) { /* chưa setup: dùng mặc định */ }
   }
-  const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi', 'NhomAnh', 'NhomPDF'];
+  const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi', 'NhomAnh', 'NhomPDF', 'NhomVideo'];
   const cfg = {};
   Object.keys(map).forEach(function (k) {
     cfg[k] = lists.indexOf(k) >= 0
@@ -1228,6 +1231,13 @@ function escHtml_(s) {
 // ============================================================
 const MAX_IMG = 5;
 const MAX_PDF = 3;
+const MAX_VIDEO = 5;
+const VIDEO_MAX_BYTES = 30 * 1024 * 1024;
+const FILE_RULES = {
+  img: { max: MAX_IMG, label: 'ảnh', group: 'NhomAnh' },
+  pdf: { max: MAX_PDF, label: 'file PDF', group: 'NhomPDF' },
+  video: { max: MAX_VIDEO, label: 'video', group: 'NhomVideo' }
+};
 const IMG_MAX_BYTES = 5 * 1024 * 1024;
 const PDF_MAX_BYTES = 20 * 1024 * 1024;
 const THUMB_MAX_BYTES = 300 * 1024;
@@ -1239,7 +1249,15 @@ function setupFiles() {
   ensureFilesSheet_();
   ensureCols_(SHEET.CUSTOMERS);
   const root = filesRoot_();
-  Logger.log('Thư mục lưu ảnh/PDF: ' + root.getUrl());
+  Logger.log('Thư mục lưu ảnh/PDF/video: ' + root.getUrl());
+  // Kiểm tra đường tải file lớn (Drive API)
+  try {
+    const id = driveUploadB64_(root.getId(), 'kiem-tra.txt', 'text/plain', Utilities.base64Encode('ok'));
+    DriveApp.getFileById(id).setTrashed(true);
+    Logger.log('✅ Tải file lớn (video, PDF > 8 MB): hoạt động.');
+  } catch (e) {
+    Logger.log('⚠️ Tải file lớn chưa hoạt động: ' + e.message);
+  }
 }
 
 function ensureFilesSheet_() {
@@ -1250,6 +1268,7 @@ function ensureFilesSheet_() {
     sh.getRange(1, 1, 1, HEADERS.TepDinhKem.length).setValues([HEADERS.TepDinhKem]).setFontWeight('bold').setBackground('#fde68a');
     sh.setFrozenRows(1);
   }
+  if (headerRow_(sh).indexOf('TieuDe') < 0) ensureCols_(SHEET.FILES); // thêm cột Tên / nội dung
   return sh;
 }
 
@@ -1286,11 +1305,12 @@ function filesOf_(ma) {
 
 function fileMeta_(f) {
   return { MaTep: f.MaTep, MaKH: f.MaKH, Loai: f.Loai, Nhom: f.Nhom, TenFile: f.TenFile, MimeType: f.MimeType,
-    KichThuoc: Number(f.KichThuoc) || 0, NgayTai: f.NgayTai, NguoiTai: f.NguoiTai };
+    KichThuoc: Number(f.KichThuoc) || 0, NgayTai: f.NgayTai, NguoiTai: f.NguoiTai, TieuDe: f.TieuDe || '' };
 }
 
 function thumbOf_(f) {
-  if (f.Loai !== 'img') return '';
+  if (f.Loai !== 'img' && f.Loai !== 'video') return '';
+  if (f.Loai === 'video' && !f.ThumbId) return '';
   try {
     const b = DriveApp.getFileById(f.ThumbId || f.FileId).getBlob();
     return 'data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(b.getBytes());
@@ -1308,6 +1328,7 @@ function touchFileCounts_(ma, files) {
   const upd = {
     SoAnh: files.filter(function (f) { return f.Loai === 'img'; }).length,
     SoPDF: files.filter(function (f) { return f.Loai === 'pdf'; }).length,
+    SoVideo: files.filter(function (f) { return f.Loai === 'video'; }).length,
     TepCapNhat: Date.now(), CapNhatMs: Date.now()
   };
   updateCells_(SHEET.CUSTOMERS, rec._row, upd, rec);
@@ -1327,13 +1348,13 @@ function listFiles_(user, ma) {
   checkOwn_(user, rec);
   const rows = filesOf_(ma);
   const cache = CacheService.getScriptCache();
-  const keys = rows.filter(function (f) { return f.Loai === 'img'; }).map(function (f) { return 'TH_' + f.MaTep; });
+  const keys = rows.filter(function (f) { return f.Loai === 'img' || (f.Loai === 'video' && f.ThumbId); }).map(function (f) { return 'TH_' + f.MaTep; });
   let hit = {};
   try { hit = keys.length ? cache.getAll(keys) : {}; } catch (e) { hit = {}; }
   const put = {};
   const files = rows.map(function (f) {
     const m = fileMeta_(f);
-    if (f.Loai === 'img') {
+    if (f.Loai === 'img' || f.Loai === 'video') {
       m.thumb = hit['TH_' + f.MaTep] || thumbOf_(f);
       if (!hit['TH_' + f.MaTep] && m.thumb && m.thumb.length < 95000) put['TH_' + f.MaTep] = m.thumb;
     } else m.thumb = '';
@@ -1343,39 +1364,81 @@ function listFiles_(user, ma) {
   return { files: files, stamp: rec.TepCapNhat || '' };
 }
 
+/** Kích thước thật của dữ liệu base64 (không cần giải mã cả file) */
+function b64Size_(b64) {
+  const n = b64.length, pad = b64.slice(-2) === '==' ? 2 : b64.slice(-1) === '=' ? 1 : 0;
+  return Math.floor(n * 3 / 4) - pad;
+}
+/** Tải file lên Drive bằng Drive API, gửi thẳng chuỗi base64 → không phải giải mã file lớn trong bộ nhớ Apps Script */
+function driveUploadB64_(folderId, name, mime, b64) {
+  const b = 'sslb' + Date.now();
+  const body = '--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' +
+    JSON.stringify({ name: name, mimeType: mime, parents: [folderId] }) + '\r\n--' + b + '\r\nContent-Type: ' + mime +
+    '\r\nContent-Transfer-Encoding: base64\r\n\r\n' + b64 + '\r\n--' + b + '--';
+  const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id&supportsAllDrives=true', {
+    method: 'post', contentType: 'multipart/related; boundary=' + b, payload: body,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true
+  });
+  if (r.getResponseCode() !== 200) throw new Error('DRIVE_API ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
+  return JSON.parse(r.getContentText()).id;
+}
+
 function uploadFile_(user, d) {
   ensureCols_(SHEET.CUSTOMERS);
+  ensureFilesSheet_();
   const cfg = getConfig_();
   const rec0 = findCustomerFast_(d.MaKH);
   checkOwn_(user, rec0);
-  const loai = d.Loai === 'pdf' ? 'pdf' : d.Loai === 'img' ? 'img' : '';
-  if (!loai) throw new Error('Chỉ nhận ảnh hoặc file PDF.');
-  const groups = (loai === 'img' ? cfg.NhomAnh : cfg.NhomPDF) || [];
+  const loai = FILE_RULES[d.Loai] ? d.Loai : '';
+  if (!loai) throw new Error('Chỉ nhận ảnh, video hoặc file PDF.');
+  const groups = cfg[FILE_RULES[loai].group] || [];
   const nhom = groups.indexOf(d.Nhom) >= 0 ? d.Nhom : (groups[groups.length - 1] || 'Khác');
-  let bytes;
-  try { bytes = Utilities.base64Decode(String(d.data || '')); } catch (e) { throw new Error('Dữ liệu file bị lỗi, vui lòng chọn lại.'); }
-  if (!bytes || !bytes.length) throw new Error('File trống.');
-  if (loai === 'img' && bytes.length > IMG_MAX_BYTES) throw new Error('Ảnh quá lớn (tối đa 5 MB).');
+  const tieuDe = String(d.TieuDe || '').trim().slice(0, 120);
+  const data = String(d.data || '').replace(/\s/g, '');
+  if (!data) throw new Error('File trống.');
+  const size = b64Size_(data);
+  let head;
+  try { head = Utilities.base64Decode(data.slice(0, 24)); } catch (e) { throw new Error('Dữ liệu file bị lỗi, vui lòng chọn lại.'); }
+  let mime = 'image/jpeg', ext = '.jpg';
+  if (loai === 'img' && size > IMG_MAX_BYTES) throw new Error('Ảnh quá lớn (tối đa 5 MB).');
   if (loai === 'pdf') {
-    if (bytes.length > PDF_MAX_BYTES) throw new Error('File PDF quá lớn (tối đa 20 MB).');
-    if (!(bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70)) throw new Error('File không phải PDF.');
+    if (size > PDF_MAX_BYTES) throw new Error('File PDF quá lớn (tối đa 20 MB).');
+    if (!(head[0] === 37 && head[1] === 80 && head[2] === 68 && head[3] === 70)) throw new Error('File không phải PDF.');
+    mime = 'application/pdf'; ext = '.pdf';
   }
-  // Giới hạn số ảnh được kiểm tra khi ghi (bên dưới); trên app cũng đã chặn trước
+  if (loai === 'video') {
+    if (size > VIDEO_MAX_BYTES) throw new Error('Video quá lớn (tối đa 30 MB).');
+    const isWebm = head[0] === 26 && head[1] === 69 && head[2] === -33 && head[3] === -93;         // 1A 45 DF A3
+    const isMp4 = head[4] === 102 && head[5] === 116 && head[6] === 121 && head[7] === 112;       // 'ftyp'
+    if (!isWebm && !isMp4) throw new Error('File không phải video (chỉ nhận MP4, MOV, WebM).');
+    if (isWebm) { mime = 'video/webm'; ext = '.webm'; }
+    else if (/quicktime/i.test(d.MimeType || '')) { mime = 'video/quicktime'; ext = '.mov'; }
+    else { mime = 'video/mp4'; ext = '.mp4'; }
+  }
 
   let folder;
   let lock = getLock_();
   try { folder = custFolder_(rec0, true); } finally { lock.releaseLock(); }
 
   const stamp = Utilities.formatDate(new Date(), tz_(), 'yyyyMMdd_HHmmss');
-  const base = (nhom + ' ' + stamp).replace(/[\\/:*?"<>|]/g, ' ');
-  const mime = loai === 'pdf' ? 'application/pdf' : 'image/jpeg';
-  const name = loai === 'pdf' ? base + '.pdf' : base + '.jpg';
-  const file = folder.createFile(Utilities.newBlob(bytes, mime, name));
+  const base = ((tieuDe || nhom) + ' ' + stamp).replace(/[\\/:*?"<>|]/g, ' ');
+  const name = base + ext;
+  // File nhỏ: tạo thẳng; file lớn (PDF, video): gửi Drive API dạng base64 để không tràn bộ nhớ
+  let file;
+  if (size <= 8 * 1024 * 1024) {
+    file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, name));
+  } else {
+    try { file = DriveApp.getFileById(driveUploadB64_(folder.getId(), name, mime, data)); }
+    catch (e) {
+      if (size > 12 * 1024 * 1024) throw new Error('Không lưu được file lớn lên Google Drive. Quản trị viên kiểm tra quyền Drive (chạy lại setupFiles). Chi tiết: ' + e.message);
+      file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, name));
+    }
+  }
   let thumbFile = null;
-  if (loai === 'img' && d.thumb) {
+  if ((loai === 'img' || loai === 'video') && d.thumb) {
     try {
       const tb = Utilities.base64Decode(String(d.thumb));
-      if (tb.length <= THUMB_MAX_BYTES) thumbFile = folder.createFile(Utilities.newBlob(tb, 'image/jpeg', 'nho_' + name));
+      if (tb.length <= THUMB_MAX_BYTES) thumbFile = folder.createFile(Utilities.newBlob(tb, 'image/jpeg', 'nho_' + base + '.jpg'));
     } catch (e) { thumbFile = null; }
   }
 
@@ -1383,18 +1446,18 @@ function uploadFile_(user, d) {
   lock = getLock_();
   try {
     const files = filesOf_(rec0.MaKH);
-    // Thay: chỉ thay đúng file được chọn (ảnh hoặc PDF). Thêm mới: không vượt 5 ảnh / 3 PDF.
+    // Thay: chỉ thay đúng file được chọn. Thêm mới: không vượt 5 ảnh / 5 video / 3 PDF.
     removed = files.filter(function (f) { return d.replace && f.MaTep === d.replace && f.Loai === loai; });
     const left = files.filter(function (f) { return removed.indexOf(f) < 0; });
-    const max = loai === 'img' ? MAX_IMG : MAX_PDF;
+    const max = FILE_RULES[loai].max;
     if (left.filter(function (f) { return f.Loai === loai; }).length >= max) {
       file.setTrashed(true); if (thumbFile) thumbFile.setTrashed(true);
-      throw new Error('Mỗi khách tối đa ' + max + (loai === 'img' ? ' ảnh' : ' file PDF') + '. Hãy xóa hoặc thay file cũ.');
+      throw new Error('Mỗi khách tối đa ' + max + ' ' + FILE_RULES[loai].label + '. Hãy xóa hoặc thay file cũ.');
     }
     row = {
       MaTep: nextId_('TEP', 6), MaKH: rec0.MaKH, Loai: loai, Nhom: nhom,
-      TenFile: String(d.TenFile || name).slice(0, 200), MimeType: mime, KichThuoc: bytes.length,
-      FileId: file.getId(), ThumbId: thumbFile ? thumbFile.getId() : '', NgayTai: nowStr_(), NguoiTai: user.email
+      TenFile: String(d.TenFile || name).slice(0, 200), MimeType: mime, KichThuoc: size,
+      FileId: file.getId(), ThumbId: thumbFile ? thumbFile.getId() : '', NgayTai: nowStr_(), NguoiTai: user.email, TieuDe: tieuDe
     };
     const sh = sheet_(SHEET.FILES);
     const headers = headerRow_(sh);
@@ -1406,7 +1469,7 @@ function uploadFile_(user, d) {
   }
   removed.forEach(function (f) { trashDrive_(f.FileId); trashDrive_(f.ThumbId); });
   const meta = fileMeta_(row);
-  meta.thumb = loai === 'img' && d.thumb ? 'data:image/jpeg;base64,' + d.thumb : '';
+  meta.thumb = thumbFile && d.thumb ? 'data:image/jpeg;base64,' + d.thumb : '';
   if (meta.thumb && meta.thumb.length < 95000) { try { CacheService.getScriptCache().put('TH_' + row.MaTep, meta.thumb, THUMB_TTL); } catch (e) { /* bỏ qua */ } }
   return { file: meta, removed: removed.map(function (f) { return f.MaTep; }), customer: customer };
 }
@@ -1432,6 +1495,46 @@ function deleteFile_(user, maTep) {
   }
   trashDrive_(f0.FileId); trashDrive_(f0.ThumbId);
   return { ok: true, customer: customer };
+}
+
+/** Tải từng phần (để mở file lớn mà không tràn bộ nhớ): đọc đúng đoạn byte cần qua Drive API */
+function getFileChunk_(user, maTep, start, len) {
+  const f = findFileRow_(maTep);
+  checkOwn_(user, findCustomerFast_(f.MaKH));
+  const total = Number(f.KichThuoc) || 0;
+  len = Math.max(1, Math.min(len || 6291456, 6291456));
+  const end = Math.min(total, start + len) - 1;
+  let bytes;
+  try {
+    const r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + f.FileId + '?alt=media&supportsAllDrives=true', {
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Range: 'bytes=' + start + '-' + end }, muteHttpExceptions: true
+    });
+    if (r.getResponseCode() !== 206 && r.getResponseCode() !== 200) throw new Error('DRIVE_API ' + r.getResponseCode());
+    bytes = r.getContent();
+    if (r.getResponseCode() === 200 && bytes.length > end - start + 1) bytes = bytes.slice(start, end + 1);
+  } catch (e) {
+    bytes = DriveApp.getFileById(f.FileId).getBlob().getBytes().slice(start, end + 1); // dự phòng
+  }
+  return { data: Utilities.base64Encode(bytes), start: start, total: total, mime: f.MimeType };
+}
+
+function renameFile_(user, maTep, tieuDe) {
+  const f0 = findFileRow_(maTep);
+  checkOwn_(user, findCustomerFast_(f0.MaKH));
+  tieuDe = String(tieuDe || '').trim().slice(0, 120);
+  let customer, meta;
+  const lock = getLock_();
+  try {
+    const f = findFileRow_(maTep);
+    const sh = sheet_(SHEET.FILES);
+    sh.getRange(f._row, headerRow_(sh).indexOf('TieuDe') + 1).setValue(tieuDe);
+    f.TieuDe = tieuDe;
+    meta = fileMeta_(f);
+    customer = touchFileCounts_(f.MaKH, filesOf_(f.MaKH));
+  } finally {
+    lock.releaseLock();
+  }
+  return { file: meta, customer: customer };
 }
 
 function getFile_(user, maTep) {
@@ -1471,6 +1574,7 @@ function moveFiles_(r, k) {
   return {
     SoAnh: all.filter(function (f) { return f.Loai === 'img'; }).length,
     SoPDF: all.filter(function (f) { return f.Loai === 'pdf'; }).length,
+    SoVideo: all.filter(function (f) { return f.Loai === 'video'; }).length,
     TepCapNhat: Date.now(), CapNhatMs: Date.now()
   };
 }
