@@ -470,6 +470,7 @@ function apiRun_(user, token, action, data) {
     case 'getLibChunk': return getLibChunk_(user, data.MaTL, Number(data.start) || 0, Number(data.len) || 0);
     case 'resolveMapLink': return resolveMapLink_(data.url);
     case 'careIndex': return careIndex_(user);
+    case 'driveUsage': requireAdmin_(user); return driveUsage_(true);
     case 'archiveInfo': requireAdmin_(user); return archiveInfo_();
     case 'runArchive': requireAdmin_(user); return runArchive_(user.email);
     case 'searchArchive': requireAdmin_(user); return searchArchive_(data.q);
@@ -521,6 +522,7 @@ function bootstrap_(user) {
     users: activeUsers_(),
     customers: customers,
     logs: logs, logMore: logMore, arch: archStats_(user),
+    drive: user.role === 'admin' ? driveUsage_(false) : null,
     v: v, fv: fv, logRow: allLogs._last || 1, lv: verGet_('LIB_VER'),
     syncedAt: nowStr_()
   };
@@ -1315,9 +1317,9 @@ function escHtml_(s) {
 
 // ============================================================
 //  ẢNH & TÀI LIỆU PDF CỦA KHÁCH (lưu trên Google Drive của chủ script)
-//  Mỗi khách: tối đa 5 ảnh + 3 file PDF. Thay / xóa → file cũ vào Thùng rác Drive (30 ngày sau Google tự xóa hẳn).
+//  Mỗi khách: tối đa 10 ảnh + 5 video + 3 file PDF. Thay / xóa → file cũ vào Thùng rác Drive (30 ngày sau Google tự xóa hẳn).
 // ============================================================
-const MAX_IMG = 5;
+const MAX_IMG = 10;
 const MAX_PDF = 3;
 const MAX_VIDEO = 5;
 const VIDEO_MAX_BYTES = 30 * 1024 * 1024;
@@ -1534,7 +1536,7 @@ function uploadFile_(user, d) {
   lock = getLock_();
   try {
     const files = filesOf_(rec0.MaKH);
-    // Thay: chỉ thay đúng file được chọn. Thêm mới: không vượt 5 ảnh / 5 video / 3 PDF.
+    // Thay: chỉ thay đúng file được chọn. Thêm mới: không vượt 10 ảnh / 5 video / 3 PDF.
     removed = files.filter(function (f) { return d.replace && f.MaTep === d.replace && f.Loai === loai; });
     const left = files.filter(function (f) { return removed.indexOf(f) < 0; });
     const max = FILE_RULES[loai].max;
@@ -2120,3 +2122,40 @@ function setArchiveAuto_(on) {
 }
 /** Chạy theo lịch hàng tháng (không gọi từ app). */
 function autoArchive() { runArchive_('Tự động'); }
+
+// ============================================================
+//  DUNG LƯỢNG GOOGLE DRIVE (Gmail miễn phí: 15 GB dùng chung Gmail + Drive + Ảnh)
+//  Đầy Drive thì app không lưu được ảnh / video / PDF nữa → báo Quản trị từ sớm.
+// ============================================================
+function driveUsage_(detail) {
+  let base = cacheGet_('drive_use');
+  if (!base || detail) {
+    let used = 0, limit = 0;
+    try { used = DriveApp.getStorageUsed(); limit = DriveApp.getStorageLimit(); } catch (e) { /* chưa cấp quyền Drive */ }
+    base = { used: used, limit: limit, at: nowStr_() };
+    cachePut_('drive_use', base, 21600);
+  }
+  if (!detail) return base;
+  // Phần của app: ảnh / video / PDF của khách (đang dùng + đã lưu trữ) và Thư viện; khách chiếm nhiều nhất
+  const per = {}, add = function (ma, size, loai) {
+    if (!ma) return;
+    const x = per[ma] = per[ma] || { MaKH: ma, size: 0, img: 0, video: 0, pdf: 0 };
+    x.size += Number(size) || 0; if (x[loai] != null) x[loai]++;
+  };
+  let cust = 0, lib = 0;
+  const fsh = SpreadsheetApp.getActive().getSheetByName(SHEET.FILES);
+  if (fsh && fsh.getLastRow() > 1) readTable_(SHEET.FILES).forEach(function (f) { cust += Number(f.KichThuoc) || 0; add(f.MaKH, f.KichThuoc, f.Loai); });
+  const book = archiveBook_(false), arch = {};
+  if (book) {
+    const af = book.getSheetByName(SHEET.FILES);
+    if (af && af.getLastRow() > 1) tableOf_(af).forEach(function (f) { cust += Number(f.KichThuoc) || 0; add(f.MaKH, f.KichThuoc, f.Loai); arch[f.MaKH] = 1; });
+  }
+  const lsh = SpreadsheetApp.getActive().getSheetByName(SHEET.LIBRARY);
+  if (lsh && lsh.getLastRow() > 1) readTable_(SHEET.LIBRARY).forEach(function (t) { lib += Number(t.KichThuoc) || 0; });
+  const names = {};
+  readCols_(SHEET.CUSTOMERS, ['MaKH', 'HoTen', 'TenDoanhNghiep', 'LoaiKH']).forEach(function (c) { names[c.MaKH] = c.LoaiKH === TYPE_BIZ && c.TenDoanhNghiep ? c.TenDoanhNghiep : c.HoTen; });
+  archStatRows_().forEach(function (a) { if (!names[a.MaKH]) names[a.MaKH] = a.TenHienThi; });
+  const top = Object.keys(per).map(function (k) { const x = per[k]; x.ten = names[k] || ''; x.arch = !!arch[k]; return x; })
+    .sort(function (a, b) { return b.size - a.size; }).slice(0, 10);
+  return Object.assign({}, base, { app: cust + lib, cust: cust, lib: lib, top: top });
+}

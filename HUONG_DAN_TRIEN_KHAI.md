@@ -50,7 +50,7 @@ App gồm 2 phần:
 - Chỉ chia sẻ file Google Sheet gốc cho quản lý.
 
 ## Ảnh & file PDF của khách (Google Drive)
-- Mỗi khách: tối đa **5 ảnh** + **5 video** (mỗi video ≤ 90 giây, ≤ 30 MB) + **3 file PDF** (mỗi file ≤ 20 MB). Mỗi file đặt được tên / nội dung (bấm dòng tên dưới ảnh/video, hoặc nút ✏️ ở file PDF). Ảnh được nén trên điện thoại (cạnh dài 1600px) trước khi gửi.
+- Mỗi khách: tối đa **10 ảnh** + **5 video** (mỗi video ≤ 90 giây, ≤ 30 MB) + **3 file PDF** (mỗi file ≤ 20 MB). Mỗi file đặt được tên / nội dung (bấm dòng tên dưới ảnh/video, hoặc nút ✏️ ở file PDF). Ảnh được nén trên điện thoại (cạnh dài 1600px) trước khi gửi.
 - File nằm trong thư mục Drive **"Solar Sông Lam – Tệp khách hàng"** của tài khoản chạy Apps Script, mỗi khách 1 thư mục con. Danh sách file ở sheet **TepDinhKem**.
 - Thay / xóa file, xóa khách → file vào **Thùng rác Google Drive**, Google tự xóa hẳn sau 30 ngày (khôi phục được trong thời gian đó).
 - Lần đầu bật tính năng: dán Code.gs mới → chọn hàm **setupFiles** → bấm **Chạy** → **Cho phép** quyền Google Drive → rồi **Triển khai → Quản lý bản triển khai → ✏️ → Phiên bản mới → Triển khai**.
@@ -81,3 +81,12 @@ App gồm 2 phần:
 - App mở được khi mất mạng (sau khi đã mở ít nhất 1 lần có mạng). Vẫn xem khách, thêm / sửa khách và ghi chép được; các thay đổi nằm trong hàng chờ trên máy và **tự gửi khi có mạng** (đóng app rồi mở lại vẫn còn).
 - Dải báo phía dưới màn hình cho biết đang mất mạng và còn bao nhiêu thay đổi chờ gửi.
 - Ảnh, video, PDF, Thư viện và bản đồ vệ tinh vẫn cần có mạng.
+
+## Ảnh, video & tài liệu — thao tác nhanh
+- Khách chưa có file: chỉ hiện 1 hàng nút **📷 Thêm ảnh · 🎥 Quay / thêm video · 📄 Thêm file PDF**.
+- Trên máy tính: **kéo thả** ảnh / video / PDF vào khung, hoặc **dán ảnh bằng Ctrl+V** (ảnh chụp màn hình, ảnh copy từ Zalo PC).
+- Khi xem ảnh / video: bấm **‹ ›**, phím **← →** hoặc **vuốt ngang** để sang file khác; nút **📤 Gửi cho khách** gửi thẳng qua Zalo, Messenger… (máy tính không hỗ trợ thì tải file về).
+
+## Dung lượng Google Drive
+- Ảnh / video / PDF lưu trong Drive của tài khoản Google chạy Apps Script. Gmail miễn phí có **15 GB** dùng chung Gmail + Drive + Google Photos.
+- **Quản trị → 💾 Dung lượng Google Drive**: mức đã dùng, phần của app, 10 khách tốn dung lượng nhất. Trên **80%** app báo đỏ ở Quản trị và ở màn Hôm nay của Quản trị.
