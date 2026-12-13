@@ -78,6 +78,31 @@
   .tabbar button{flex:1;border:0;background:none;padding:8px 2px 9px;font-size:12px;color:var(--muted);cursor:pointer;font-family:inherit}
   .tabbar button .ic{display:block;font-size:21px;line-height:1.2}
   .tabbar button.on{color:var(--sun-d);font-weight:700}
+  /* Điện thoại / máy tính bảng: Báo cáo + Quản trị gom vào nút ☰ Khác; máy tính: hiện đủ ở menu trái */
+  .tabbar .deskonly{display:none}
+  @media (min-width:1024px){ .tabbar .deskonly{display:flex} .tabbar .deskonly.hidden{display:none} .tabbar .mobonly{display:none} }
+  .more-list .btn{justify-content:flex-start;gap:10px;font-size:15px;padding:12px 14px;margin-bottom:8px}
+  /* Thư viện */
+  .lib-bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;align-items:center}
+  .lib-bar input{flex:1 1 200px;min-width:0} .lib-bar select{flex:0 1 auto;width:auto}
+  .lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+  .lib-card{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;min-width:0;position:relative}
+  .lib-card:hover{border-color:#cbd5e1}
+  .lib-card .th{aspect-ratio:16/10;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:40px;position:relative;overflow:hidden}
+  .lib-card .th img{width:100%;height:100%;object-fit:cover}
+  .lib-card .th .play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;background:rgba(15,23,42,.6);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;padding-left:3px}
+  .lib-card .bd{padding:8px 10px 10px;min-width:0}
+  .lib-card .t{font-weight:700;font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .lib-card .m{font-size:12px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lib-card .tags{position:absolute;top:6px;left:6px;display:flex;gap:4px}
+  .lib-card .tags span{background:rgba(255,255,255,.92);border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+  .lib-card .tags .new{background:var(--red);color:#fff}
+  .lib-card.up{opacity:.6;pointer-events:none}
+  .lib-sec{font-size:13px;font-weight:700;color:var(--muted);margin:14px 0 8px;text-transform:uppercase;letter-spacing:.03em}
+  .lib-desc{white-space:pre-wrap;font-size:14px;margin:8px 0;color:#374151}
+  .lib-embed{position:relative;width:100%;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#000}
+  .lib-embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  @media (max-width:420px){ .lib-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px} .lib-card .t{font-size:13px} }
   .tabbar button.add .ic{background:var(--sun);color:#fff;border-radius:50%;width:36px;height:36px;line-height:36px;margin:0 auto 1px;font-size:24px}
 
   /* KPI + chips */
@@ -428,8 +453,10 @@
     <button data-act="tab" data-tab="list"><span class="ic">👥</span>Khách hàng</button>
     <button data-act="tab" data-tab="new" class="add"><span class="ic">+</span>Thêm</button>
     <button data-act="tab" data-tab="map"><span class="ic">🗺️</span>Bản đồ</button>
-    <button data-act="tab" data-tab="report"><span class="ic">📊</span>Báo cáo</button>
-    <button data-act="tab" data-tab="admin" id="tabAdmin" class="hidden"><span class="ic">⚙️</span>Quản trị</button>
+    <button data-act="tab" data-tab="lib"><span class="ic">📚</span>Thư viện</button>
+    <button data-act="tab" data-tab="report" class="deskonly"><span class="ic">📊</span>Báo cáo</button>
+    <button data-act="tab" data-tab="admin" id="tabAdmin" class="hidden deskonly"><span class="ic">⚙️</span>Quản trị</button>
+    <button data-act="moreMenu" class="mobonly" id="tabMore"><span class="ic">☰</span>Khác</button>
   </div></nav>
 </div>
 
@@ -675,6 +702,7 @@ function applyBoot(res) {
   S.user = res.user; S.cfg = res.cfg; S.users = res.users; S.customers = res.customers;
   S.logs = res.logs || S.logs || {};
   S.ver = res.v ? String(res.v) : ''; S.fv = res.fv ? String(res.fv) : ''; S.logRow = Number(res.logRow) || 0;
+  if (res.lv != null) libSeen(res.lv);
   S.lastSync = Date.now();
   $('brandName').textContent = 'Quản lý khách hàng';
   $('whoName').textContent = S.user.name;
@@ -742,6 +770,7 @@ function syncNow() {
 /* Chỉ áp phần thay đổi (khách sửa/thêm/xóa, ghi chép mới) — nhẹ hơn tải lại toàn bộ */
 function applyDelta(res) {
   S.user = res.user || S.user; S.cfg = res.cfg || S.cfg; S.users = res.users || S.users;
+  if (res.lv != null) libSeen(res.lv);
   (res.customers || []).forEach(upsertLocal);
   if (res.removed && res.removed.length) S.customers = S.customers.filter(function (c) { return res.removed.indexOf(c.MaKH) < 0; });
   (res.logs || []).forEach(function (l) {
@@ -768,6 +797,7 @@ function refreshViewAfterSync() {
   if (S.tab === 'list') { renderListItems(); return; }
   if (S.tab === 'map') { drawMarkers(false); return; }
   if (S.tab === 'report') { renderReport(); window.scrollTo(0, y); return; }
+  if (S.tab === 'lib') return; // thư viện tự cập nhật khi phiên bản thư viện đổi
   if (S.tab === 'today') { renderToday(); window.scrollTo(0, y); }
 }
 /* Nhịp hỏi máy chủ "có gì mới không":
@@ -835,7 +865,7 @@ function updateBell() {
 function render() {
   updateBell();
   document.querySelectorAll('.tabbar button').forEach(function (b) {
-    b.classList.toggle('on', b.dataset.tab === S.tab && !S.view);
+    b.classList.toggle('on', (b.dataset.tab === S.tab || (b.id === 'tabMore' && (S.tab === 'report' || S.tab === 'admin'))) && !S.view);
   });
   if (MAP.map && (S.tab !== 'map' || S.view)) { MAP.map.remove(); MAP.map = null; MAP.layer = null; }
   if (S.view === 'detail') return renderDetail();
@@ -845,6 +875,7 @@ function render() {
   if (S.tab === 'admin') return renderAdmin();
   if (S.tab === 'map') return renderMap();
   if (S.tab === 'report') return renderReport();
+  if (S.tab === 'lib') return renderLib();
 }
 function scrollTop() { window.scrollTo(0, 0); }
 
@@ -1101,6 +1132,245 @@ function rptShowTable(id) {
 function rptOpenList(o) {
   S.filter = { q: '', stage: o.stage || '', type: '', sched: '', staff: o.staff != null ? o.staff : (S.rpt.staff || '') };
   setTab('list');
+}
+/* ============================================================
+   THƯ VIỆN: tài liệu đào tạo / tư vấn bán hàng (chỉ Quản trị đăng; mọi người xem, tải, gửi cho khách)
+   ============================================================ */
+S.lib = { items: null, lv: '', q: '', cat: '', type: '', loading: false, stale: true };
+var LIB_TYPES = [['img', '🖼️ Ảnh'], ['video', '🎥 Video'], ['pdf', '📄 PDF'], ['link', '🔗 Liên kết']];
+function libSeen(lv) {
+  lv = String(lv || '');
+  if (lv === S.lib.lv && S.lib.items) return;
+  S.lib.stale = true;
+  if (S.tab === 'lib' && !S.view && S.user) loadLib(true);
+}
+function loadLib(quiet) {
+  if (S.lib.loading) return;
+  S.lib.loading = true;
+  call('listLibrary', {}, { silent: true, bg: !!quiet }).then(function (res) {
+    S.lib.loading = false; S.lib.stale = false;
+    var keepUp = (S.lib.items || []).filter(function (x) { return x._up; });
+    S.lib.items = keepUp.concat(res.items || []); S.lib.lv = String(res.lv || '');
+    IDB.put('lib:list', { items: res.items || [], lv: S.lib.lv });
+    if (S.tab === 'lib' && !S.view) drawLib();
+  }, function (e) {
+    S.lib.loading = false;
+    var m = errMsg(e);
+    if (m.indexOf('Thao tác không hợp lệ') >= 0) m = 'Máy chủ chưa cập nhật Code.gs mới nên chưa dùng được Thư viện.';
+    if (!S.lib.items) { S.lib.err = m; if (S.tab === 'lib' && !S.view) drawLib(); }
+  });
+}
+function libCats() { return S.cfg.DanhMucThuVien || ['Khác']; }
+function renderLib() {
+  var admin = S.user.role === 'admin';
+  $('view').innerHTML =
+    '<div class="lib-bar"><input id="lbQ" type="search" placeholder="🔎 Tìm tài liệu…" value="' + esc(S.lib.q) + '">' +
+    '<select id="lbCat">' + optionsKV([['', 'Mọi danh mục']].concat(libCats().map(function (c) { return [c, c]; })), S.lib.cat) + '</select>' +
+    '<select id="lbType">' + optionsKV([['', 'Mọi loại']].concat(LIB_TYPES), S.lib.type) + '</select>' +
+    (admin ? '<button class="btn primary" data-act="libAdd">＋ Thêm tài liệu</button>' : '') + '</div>' +
+    '<div id="libBox"></div>';
+  $('lbQ').oninput = function () { S.lib.q = this.value; drawLib(); };
+  $('lbCat').onchange = function () { S.lib.cat = this.value; drawLib(); };
+  $('lbType').onchange = function () { S.lib.type = this.value; drawLib(); };
+  if (!S.lib.items) {
+    IDB.get('lib:list').then(function (v) {
+      if (v && v.items && !S.lib.items) { S.lib.items = v.items; S.lib.lv = v.lv || ''; drawLib(); }
+      loadLib(!!(v && v.items));
+    });
+  } else if (S.lib.stale) loadLib(true);
+  drawLib();
+}
+function libIsNew(it) { var d = new Date(String(it.NgayTao || '').replace(' ', 'T')); return !isNaN(d) && Date.now() - d.getTime() < 7 * 86400000; }
+function ytId(u) { var m = String(u || '').match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/); return m ? m[1] : ''; }
+function drawLib() {
+  var box = $('libBox'); if (!box) return;
+  if (!S.lib.items) { box.innerHTML = '<div class="empty">' + (S.lib.err ? '⚠️ ' + esc(S.lib.err) : '⏳ Đang tải thư viện…') + '</div>'; return; }
+  var q = fold(S.lib.q || '').trim();
+  var list = S.lib.items.filter(function (it) {
+    if (S.lib.cat && it.DanhMuc !== S.lib.cat) return false;
+    if (S.lib.type && it.Loai !== S.lib.type) return false;
+    if (q && fold((it.TieuDe || '') + ' ' + (it.MoTa || '') + ' ' + (it.DanhMuc || '')).indexOf(q) < 0) return false;
+    return true;
+  }).sort(function (a, b) { return (b.Ghim ? 1 : 0) - (a.Ghim ? 1 : 0) || String(b.NgayTao).localeCompare(String(a.NgayTao)); });
+  if (!list.length) { box.innerHTML = '<div class="empty">' + (S.lib.items.length ? 'Không có tài liệu phù hợp.' : 'Thư viện chưa có tài liệu nào.' + (S.user.role === 'admin' ? ' Bấm <b>＋ Thêm tài liệu</b> để bắt đầu.' : '')) + '</div>'; return; }
+  var card = function (it) {
+    var yt = it.Loai === 'link' ? ytId(it.Link) : '';
+    var th = it.thumb ? '<img src="' + it.thumb + '" alt="">' : yt ? '<img src="https://i.ytimg.com/vi/' + yt + '/hqdefault.jpg" alt="" onerror="this.replaceWith(\'🎬\')">' :
+      (it.Loai === 'pdf' ? '📄' : it.Loai === 'video' ? '🎥' : it.Loai === 'link' ? '🔗' : '🖼️');
+    return '<div class="lib-card' + (it._up ? ' up' : '') + '" data-act="libOpen" data-id="' + esc(it.MaTL) + '">' +
+      '<div class="th">' + th + ((it.Loai === 'video' || yt) && !it._up ? '<span class="play">▶</span>' : '') +
+      '<div class="tags">' + (it.Ghim ? '<span>📌</span>' : '') + (libIsNew(it) ? '<span class="new">MỚI</span>' : '') + '</div></div>' +
+      '<div class="bd"><div class="t">' + esc(it.TieuDe) + '</div><div class="m">' +
+      (it._up ? '⏳ Đang tải lên…' : esc(it.DanhMuc) + (it.KichThuoc ? ' · ' + fmtSize(it.KichThuoc) : '')) + '</div></div></div>';
+  };
+  // Không lọc gì: chia theo danh mục; đang tìm / lọc: 1 lưới
+  if (!S.lib.q && !S.lib.cat && !S.lib.type) {
+    var pinned = list.filter(function (it) { return it.Ghim; });
+    var html = pinned.length ? '<div class="lib-sec">📌 Ghim</div><div class="lib-grid">' + pinned.map(card).join('') + '</div>' : '';
+    libCats().concat(['']).forEach(function (c) {
+      var arr = list.filter(function (it) { return !it.Ghim && (c ? it.DanhMuc === c : libCats().indexOf(it.DanhMuc) < 0); });
+      if (arr.length) html += '<div class="lib-sec">' + esc(c || 'Khác') + ' (' + arr.length + ')</div><div class="lib-grid">' + arr.map(card).join('') + '</div>';
+    });
+    box.innerHTML = html;
+  } else box.innerHTML = '<div class="lib-grid">' + list.map(card).join('') + '</div>';
+}
+function libById(id) { return (S.lib.items || []).filter(function (x) { return x.MaTL === id; })[0]; }
+// Gửi file cho khách qua Zalo / Messenger… (bảng chia sẻ của điện thoại)
+function libShare(it, d) {
+  if (it.Loai === 'link') {
+    if (navigator.share) { navigator.share({ title: it.TieuDe, text: it.TieuDe, url: it.Link }).catch(function () {}); return; }
+    (navigator.clipboard ? navigator.clipboard.writeText(it.Link) : Promise.reject()).then(function () { toast('Đã chép liên kết', 'ok'); }, function () { prompt('Chép liên kết:', it.Link); });
+    return;
+  }
+  if (!d) return;
+  var mime = d.mime || it.MimeType || 'application/octet-stream';
+  var ext = /pdf/.test(mime) ? '.pdf' : /webm/.test(mime) ? '.webm' : /quicktime/.test(mime) ? '.mov' : /video/.test(mime) ? '.mp4' : '.jpg';
+  var bin = atob(d.data), arr = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  var file = new File([arr], (it.TieuDe || 'tai-lieu').replace(/[\\/:*?"<>|]/g, ' ').slice(0, 80) + ext, { type: mime });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: it.TieuDe }).catch(function (e) { if (e && e.name !== 'AbortError') toast('Không gửi được: ' + errMsg(e), 'err'); });
+  } else {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    toast('Máy này không hỗ trợ gửi trực tiếp — đã tải file về để bạn gửi', 'ok');
+  }
+}
+function libOpen(id) {
+  var it = libById(id); if (!it || it._up) return;
+  var admin = S.user.role === 'admin', token = S.viewTok = (S.viewTok || 0) + 1;
+  var info = '<div class="small muted" style="margin:8px 0">' + (it.Ghim ? '📌 ' : '') + esc(it.DanhMuc) + ' · ' + esc(fmtDate(it.NgayTao)) + (it.KichThuoc ? ' · ' + fmtSize(it.KichThuoc) : '') + '</div>' +
+    (it.MoTa ? '<div class="lib-desc">' + esc(it.MoTa) + '</div>' : '');
+  var acts = function (dl) {
+    return '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">' +
+      '<button class="btn primary block" data-act="libShare" data-id="' + esc(id) + '">📤 Gửi cho khách</button>' +
+      (dl ? '<a class="btn block" href="' + dl.url + '" download="' + esc(dl.name) + '">⬇️ Tải về</a>' : '') +
+      (admin ? '<div style="display:flex;gap:8px;width:100%"><button class="btn" style="flex:1" data-act="libEdit" data-id="' + esc(id) + '">✏️ Sửa</button><button class="btn danger" style="flex:1" data-act="libDel" data-id="' + esc(id) + '">🗑️ Xóa</button></div>' : '') + '</div>';
+  };
+  var head = '<div class="hd"><h2 style="font-size:17px;line-height:1.35">' + esc(it.TieuDe) + '</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>';
+  if (it.Loai === 'link') {
+    var yt = ytId(it.Link);
+    openModal(head + (yt ? '<div class="lib-embed"><iframe src="https://www.youtube-nocookie.com/embed/' + yt + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>' : '') + info +
+      '<a class="btn block" href="' + esc(it.Link) + '" target="_blank" rel="noopener" style="margin-top:6px">🔗 Mở liên kết</a>' + acts(null));
+    return;
+  }
+  openModal(head + '<div class="empty">⏳ Đang mở… <span id="vwPctDl"></span></div>' + info + acts(null));
+  fullGet(id).then(function (d) {
+    if (d) return d;
+    return fetchFull(it, function (p) { var el = $('vwPctDl'); if (el && token === S.viewTok) el.textContent = p + '%'; })
+      .then(function (r) { fullPut(id, { mime: r.mime, data: r.data }); return r; });
+  }).then(function (d) {
+    if (token !== S.viewTok || $('modal').classList.contains('hidden')) return;
+    S.libOpenData = { id: id, d: d };
+    var mime = d.mime || it.MimeType, bin = atob(d.data), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([arr], { type: mime }));
+    var name = (it.TieuDe || 'tai-lieu').replace(/[\\/:*?"<>|]/g, ' ') + (it.Loai === 'pdf' ? '.pdf' : it.Loai === 'video' ? (/webm/.test(mime) ? '.webm' : '.mp4') : '.jpg');
+    var body = it.Loai === 'img' ? '<div class="viewer" id="vwBox"><img id="vwImg" src="' + url + '" alt=""></div>' +
+        '<div class="zbar"><button class="btn sm" data-act="zoomOut">➖</button><span class="pct" id="vwPct">Vừa</span><button class="btn sm" data-act="zoomIn">➕</button><button class="btn sm" data-act="zoomFit">⤢ Vừa</button><button class="btn sm" data-act="zoomFull">⛶</button></div>'
+      : it.Loai === 'video' ? '<div class="rec"><video controls playsinline src="' + url + '"></video></div>'
+      : '<a class="btn primary block" href="' + url + '" target="_blank" rel="noopener">📄 Mở file PDF</a>';
+    openModal(head + body + info + acts({ url: url, name: name }));
+    S.zoom = 1;
+    var im = $('vwImg'); if (im) im.addEventListener('dblclick', function (e) { setZoom(S.zoom > 1 ? 1 : 2.5, e); });
+  }, function (e) { if (token === S.viewTok) { closeModal(); toast('Không mở được: ' + fileErr(e), 'err'); } });
+}
+// Quản trị: thêm / sửa tài liệu
+function libForm(it) {
+  var cats = libCats(), edit = !!it;
+  openModal('<div class="hd"><h2>' + (edit ? '✏️ Sửa tài liệu' : '＋ Thêm tài liệu') + '</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>' +
+    '<div><label for="lbT">Tiêu đề *</label><input id="lbT" maxlength="150" value="' + esc(it ? it.TieuDe : '') + '" placeholder="vd: Hướng dẫn lắp inverter Huawei"></div>' +
+    '<div style="margin-top:8px"><label for="lbD">Mô tả</label><textarea id="lbD" rows="3" maxlength="1000" placeholder="Nội dung chính, khi nào dùng…">' + esc(it ? it.MoTa : '') + '</textarea></div>' +
+    '<div class="row" style="gap:8px;margin-top:8px"><div style="flex:1"><label for="lbC">Danh mục</label><select id="lbC">' + optionsKV(cats.map(function (c) { return [c, c]; }), it ? it.DanhMuc : cats[0]) + '</select></div>' +
+    (edit ? '' : '<div style="flex:1"><label for="lbL">Loại</label><select id="lbL">' + optionsKV(LIB_TYPES, 'img') + '</select></div>') + '</div>' +
+    '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:600"><input type="checkbox" id="lbG" style="width:auto"' + (it && it.Ghim ? ' checked' : '') + '> 📌 Ghim lên đầu thư viện</label>' +
+    '<div id="lbSrc" style="margin-top:10px"></div>' +
+    '<div class="row" style="margin-top:12px;gap:8px"><button class="btn block" data-act="closeModal">Hủy</button>' +
+    '<button class="btn primary block" data-act="libSave" data-id="' + esc(it ? it.MaTL : '') + '">' + (edit ? 'Lưu' : 'Lưu tài liệu') + '</button></div>');
+  var drawSrc = function () {
+    var t = edit ? it.Loai : $('lbL').value, el = $('lbSrc');
+    if (t === 'link') el.innerHTML = '<label for="lbU">Liên kết (YouTube, Google Drive, website…)</label><input id="lbU" placeholder="https://…" value="' + esc(it ? it.Link : '') + '">';
+    else if (edit) el.innerHTML = '<div class="small muted">Muốn đổi file: xóa tài liệu này rồi thêm lại.</div>';
+    else if (t === 'img') el.innerHTML = '<label>Ảnh (chọn được nhiều ảnh — mỗi ảnh thành 1 tài liệu)</label><input type="file" id="lbF" accept="image/*" multiple>';
+    else if (t === 'pdf') el.innerHTML = '<label>File PDF (tối đa 20 MB)</label><input type="file" id="lbF" accept="application/pdf,.pdf">';
+    else el.innerHTML = '<label>Video (tối đa 30 MB, không giới hạn thời lượng)</label><input type="file" id="lbF" accept="video/*">' +
+      (navigator.mediaDevices && window.MediaRecorder ? '<button class="btn block" style="margin-top:8px" data-act="libRec">🎥 Quay video ngay</button>' : '') +
+      '<div class="small muted" style="margin-top:6px">Video dài hơn (khóa đào tạo…) nên đưa lên YouTube / Google Drive rồi thêm dạng <b>Liên kết</b>.</div>';
+  };
+  if (!edit) $('lbL').onchange = drawSrc;
+  drawSrc();
+}
+function libFormData() {
+  return { TieuDe: ($('lbT').value || '').trim(), MoTa: ($('lbD').value || '').trim(), DanhMuc: $('lbC').value, Ghim: $('lbG').checked };
+}
+function libSave(id) {
+  var f = libFormData();
+  if (!f.TieuDe) { toast('Vui lòng nhập tiêu đề', 'err'); $('lbT').focus(); return; }
+  if (id) { // sửa thông tin
+    var it = libById(id); if (it && it.Loai === 'link') f.Link = ($('lbU').value || '').trim();
+    f.MaTL = id; closeModal();
+    var before = Object.assign({}, it); Object.assign(it, f); drawLib();
+    call('saveLibItem', f, { silent: true }).then(function (res) { Object.assign(it, res.item); IDB.put('lib:list', { items: S.lib.items.filter(function (x) { return !x._up; }), lv: S.lib.lv }); drawLib(); toast('Đã lưu', 'ok'); },
+      function (e) { Object.assign(it, before); drawLib(); toast('Chưa lưu được: ' + errMsg(e), 'err'); });
+    return;
+  }
+  var t = $('lbL').value;
+  if (t === 'link') {
+    f.Loai = 'link'; f.Link = ($('lbU').value || '').trim();
+    if (!/^https?:\/\/\S+$/i.test(f.Link)) { toast('Liên kết phải bắt đầu bằng http:// hoặc https://', 'err'); return; }
+    closeModal(); libUpload(f, null, ''); return;
+  }
+  var files = Array.prototype.slice.call(($('lbF') && $('lbF').files) || []);
+  if (!files.length) { toast('Chưa chọn file', 'err'); return; }
+  closeModal();
+  if (t === 'img') {
+    files.forEach(function (file, i) {
+      loadImageFile(file).then(function (im) {
+        var full = toJpeg(im, 1600, 0.82), thumb = toJpeg(im, 360, 0.7); URL.revokeObjectURL(im.src);
+        var ff = Object.assign({}, f, { Loai: 'img', TieuDe: files.length > 1 ? f.TieuDe + ' (' + (i + 1) + ')' : f.TieuDe });
+        libUpload(ff, null, thumb, full.split(',')[1]);
+      }).catch(function (e) { toast(errMsg(e), 'err'); });
+    });
+    return;
+  }
+  var file = files[0];
+  if (t === 'pdf') {
+    if (file.size > PDF_MAX) { toast('File PDF quá lớn (' + fmtSize(file.size) + '). Tối đa 20 MB.', 'err'); return; }
+    libUpload(Object.assign(f, { Loai: 'pdf' }), file, ''); return;
+  }
+  if (file.size > VIDEO_MAX) { toast('Video quá lớn (' + fmtSize(file.size) + '). Tối đa 30 MB — video dài hãy đưa lên YouTube / Drive rồi thêm dạng Liên kết.', 'err'); return; }
+  videoInfo(file).then(function (info) { libUpload(Object.assign(f, { Loai: 'video', MimeType: file.type }), file, info.thumb); });
+}
+// Gửi lên máy chủ; hiện thẻ "đang tải" trong lúc chờ
+function libUpload(f, blob, thumb, b64) {
+  var tmp = { MaTL: 'UP' + (++upSeq), TieuDe: f.TieuDe, DanhMuc: f.DanhMuc, Loai: f.Loai, Ghim: f.Ghim, NgayTao: '', thumb: thumb || '', _up: true };
+  S.lib.items = [tmp].concat(S.lib.items || []); if (S.tab === 'lib' && !S.view) drawLib();
+  var send = function (data) {
+    var body = Object.assign({}, f, { data: data || '', thumb: thumb ? thumb.split(',')[1] : '' });
+    call('saveLibItem', body, { silent: true }).then(function (res) {
+      S.lib.items = S.lib.items.map(function (x) { return x === tmp ? res.item : x; });
+      if (data) fullPut(res.item.MaTL, { mime: res.item.MimeType, data: data });
+      IDB.put('lib:list', { items: S.lib.items.filter(function (x) { return !x._up; }), lv: S.lib.lv });
+      if (S.tab === 'lib' && !S.view) drawLib();
+      toast('Đã thêm vào thư viện', 'ok');
+    }, function (e) {
+      S.lib.items = S.lib.items.filter(function (x) { return x !== tmp; });
+      if (S.tab === 'lib' && !S.view) drawLib();
+      toast('Chưa thêm được: ' + fileErr(e), 'err');
+    });
+  };
+  if (b64 || !blob) { send(b64 || ''); return; }
+  var rd = new FileReader();
+  rd.onload = function () { send(String(rd.result).split(',')[1]); };
+  rd.onerror = function () { S.lib.items = S.lib.items.filter(function (x) { return x !== tmp; }); drawLib(); toast('Không đọc được file', 'err'); };
+  rd.readAsDataURL(blob);
+}
+function libDelete(id) {
+  var it = libById(id); if (!it) return;
+  if (!confirm('Xóa tài liệu "' + it.TieuDe + '" khỏi thư viện?\nFile vào Thùng rác Google Drive và tự xóa hẳn sau 30 ngày.')) return;
+  closeModal();
+  var before = S.lib.items.slice(); S.lib.items = S.lib.items.filter(function (x) { return x !== it; }); drawLib();
+  call('deleteLibItem', { MaTL: id }, { silent: true }).then(function () { fullDel(id); IDB.put('lib:list', { items: S.lib.items.filter(function (x) { return !x._up; }), lv: S.lib.lv }); toast('Đã xóa', 'ok'); },
+    function (e) { S.lib.items = before; drawLib(); toast('Chưa xóa được: ' + errMsg(e), 'err'); });
 }
 function renderToday() {
   var t = todayStr(), in7 = addDays(7);
@@ -1722,7 +1992,7 @@ function recOpen(replaceId, ctx) {
   REC.ctx = ctx || { ma: S.detail.customer.MaKH, nhom: $('pk_Nhom').value, ten: ($('pk_Ten').value || '').trim(), replaceId: replaceId || null };
   REC.blob = null;
   openModal('<div class="rec"><h3 style="margin:0 0 8px">🎥 Quay video</h3><video id="recV" playsinline muted autoplay></video>' +
-    '<div class="rbar"><span class="rt" id="recT">0:00 / 1:30</span><span class="small muted" id="recMsg">Đang mở camera…</span></div>' +
+    '<div class="rbar"><span class="rt" id="recT">0:00' + (REC.ctx.lib ? '' : ' / 1:30') + '</span><span class="small muted" id="recMsg">Đang mở camera…</span></div>' +
     '<div class="row" style="margin-top:10px;gap:8px"><button class="btn block" data-act="recCancel">Hủy</button>' +
     '<button class="btn primary block" id="recBtn" data-act="recToggle" disabled>⏺ Bắt đầu quay</button></div></div>');
   navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } }, audio: true })
@@ -1743,7 +2013,12 @@ function recToggle() {
   if (mime) opts.mimeType = mime;
   try { REC.rec = new MediaRecorder(REC.stream, opts); } catch (e) { REC.rec = new MediaRecorder(REC.stream); }
   REC.chunks = [];
-  REC.rec.ondataavailable = function (e) { if (e.data && e.data.size) REC.chunks.push(e.data); };
+  REC.bytes = 0;
+  REC.rec.ondataavailable = function (e) {
+    if (e.data && e.data.size) { REC.chunks.push(e.data); REC.bytes += e.data.size; }
+    // Thư viện: không giới hạn thời lượng, tự dừng khi gần chạm 30 MB
+    if (REC.ctx.lib && REC.bytes > VIDEO_MAX - 1.5 * 1048576 && REC.rec.state === 'recording') REC.rec.stop();
+  };
   REC.rec.onstop = function () {
     clearInterval(REC.timer);
     var v = $('recV'), thumb = '';
@@ -1765,14 +2040,15 @@ function recToggle() {
   $('recBtn').textContent = '⏹ Dừng'; $('recMsg').textContent = 'Đang quay…'; $('recT').classList.add('on');
   REC.timer = setInterval(function () {
     var t = (Date.now() - REC.t0) / 1000, el = $('recT');
-    if (el) el.textContent = fmtSec(t) + ' / ' + fmtSec(VIDEO_MAX_SEC);
-    if (t >= VIDEO_MAX_SEC && REC.rec.state === 'recording') REC.rec.stop(); // tự dừng ở 90 giây
+    if (el) el.textContent = REC.ctx.lib ? fmtSec(t) + ' · ' + fmtSize(REC.bytes || 0) : fmtSec(t) + ' / ' + fmtSec(VIDEO_MAX_SEC);
+    if (!REC.ctx.lib && t >= VIDEO_MAX_SEC && REC.rec.state === 'recording') REC.rec.stop(); // tự dừng ở 90 giây
   }, 250);
 }
 function recSave() {
   var x = REC.ctx, blob = REC.blob; if (!x || !blob) return;
   if (blob.size > VIDEO_MAX) { toast('Video quá lớn (' + fmtSize(blob.size) + '). Tối đa 30 MB.', 'err'); return; }
   closeModal();
+  if (x.lib) { libUpload(Object.assign({}, x.form, { Loai: 'video', MimeType: blob.type }), blob, REC.thumb); return; }
   var ext = /mp4/.test(blob.type) ? '.mp4' : '.webm';
   uploadVideo(x.ma, blob, blob.type, x.nhom, x.ten, x.replaceId, REC.thumb, 'video' + ext);
 }
@@ -1928,12 +2204,14 @@ document.addEventListener('mousedown', function (e) {
 });
 /* Tải file về máy: nhỏ thì 1 lần, lớn (> 6 MB) thì từng phần 6 MB có hiện % */
 function fetchFull(f, onPct) {
-  var total = Number(f.KichThuoc) || 0;
-  if (total <= CHUNK) return call('getFile', { MaTep: f.MaTep }, { silent: true });
+  var total = Number(f.KichThuoc) || 0, lib = !!f.MaTL;
+  if (!lib && total <= CHUNK) return call('getFile', { MaTep: f.MaTep }, { silent: true });
   var parts = [], mime = f.MimeType;
   var next = function (start) {
-    if (start >= total) return Promise.resolve({ mime: mime, data: parts.join('') });
-    return call('getFileChunk', { MaTep: f.MaTep, start: start, len: CHUNK }, { silent: true }).then(function (r) {
+    if (start >= total && start > 0) return Promise.resolve({ mime: mime, data: parts.join('') });
+    var req = lib ? call('getLibChunk', { MaTL: f.MaTL, start: start, len: CHUNK }, { silent: true }) : call('getFileChunk', { MaTep: f.MaTep, start: start, len: CHUNK }, { silent: true });
+    return req.then(function (r) {
+      if (!total) total = r.total || 0;
       if (!r.data) throw new Error('Thiếu dữ liệu file');
       parts.push(r.data); mime = r.mime || mime;
       onPct && onPct(Math.min(99, Math.round((start + CHUNK) / total * 100)));
@@ -2690,6 +2968,23 @@ var ACTIONS = {
   replImg: function (ds) { pickerModal('img', ds.id); },
   addPdf: function () { pickerModal('pdf'); },
   addVid: function () { pickerModal('video'); },
+  libOpen: function (ds) { libOpen(ds.id); },
+  libAdd: function () { libForm(null); },
+  libEdit: function (ds) { libForm(libById(ds.id)); },
+  libDel: function (ds) { libDelete(ds.id); },
+  libSave: function (ds) { libSave(ds.id); },
+  libShare: function (ds) { var it = libById(ds.id); if (!it) return; libShare(it, S.libOpenData && S.libOpenData.id === ds.id ? S.libOpenData.d : null); },
+  libRec: function () {
+    var f = libFormData(); if (!f.TieuDe) { toast('Nhập tiêu đề trước khi quay', 'err'); return; }
+    recOpen(null, { lib: true, form: f });
+  },
+  moreMenu: function () {
+    openModal('<div class="hd"><h2>☰ Khác</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div><div class="more-list">' +
+      '<button class="btn block" data-act="moreGo" data-tab="report">📊 Báo cáo</button>' +
+      (S.user.role === 'admin' ? '<button class="btn block" data-act="moreGo" data-tab="admin">⚙️ Quản trị</button>' : '') +
+      '<button class="btn block" data-act="logout">🚪 Đăng xuất</button></div>');
+  },
+  moreGo: function (ds) { closeModal(); setTab(ds.tab); },
   replVid: function (ds) { pickerModal('video', ds.id); },
   renFile: function (ds) { renameFileUI(S.detail.customer.MaKH, ds.id); },
   recOpen: function (ds) { recOpen(ds.id); },

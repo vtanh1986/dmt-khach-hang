@@ -16,7 +16,8 @@ const SHEET = {
   CUSTOMERS: 'KhachHang',
   LOGS: 'ChamSoc',
   CONFIG: 'CauHinh',
-  FILES: 'TepDinhKem'
+  FILES: 'TepDinhKem',
+  LIBRARY: 'ThuVien'
 };
 
 const HEADERS = {
@@ -31,6 +32,7 @@ const HEADERS = {
     'DaTiepNhan', 'NgayGiao', 'NguoiGiao', 'CapNhatMs', 'SoAnh', 'SoPDF', 'TepCapNhat', 'NgayChot', 'SoVideo'
   ],
   ChamSoc: ['MaCS', 'MaKH', 'Ngay', 'HinhThuc', 'NoiDung', 'KetQua', 'GiaiDoanSau', 'NgayHenTiep', 'NguoiGhi'],
+  ThuVien: ['MaTL', 'TieuDe', 'MoTa', 'DanhMuc', 'Loai', 'MimeType', 'KichThuoc', 'FileId', 'ThumbId', 'Link', 'Ghim', 'NgayTao', 'NguoiTao', 'NgayCapNhat'],
   TepDinhKem: ['MaTep', 'MaKH', 'Loai', 'Nhom', 'TenFile', 'MimeType', 'KichThuoc', 'FileId', 'ThumbId', 'NgayTai', 'NguoiTai', 'TieuDe'],
   CauHinh: ['Khoa', 'GiaTri', 'MoTa']
 };
@@ -67,6 +69,7 @@ const DEFAULT_CONFIG = [
   ['ChuKyDongBo', '10', 'Số giây giữa 2 lần app tự kiểm tra dữ liệu mới khi đang dùng (tối thiểu 5). Để lâu không thao tác app tự hỏi thưa hơn (30 giây, rồi 1 phút)'],
   ['NhomAnh', 'Mái nhà / mặt bằng;Hóa đơn tiền điện;Công tơ / tủ điện;Nghiệm thu / bàn giao;Khác', 'Loại ảnh của khách hàng'],
   ['NhomPDF', 'Báo giá;Hợp đồng;Bản vẽ;Khác', 'Loại tài liệu PDF của khách hàng'],
+  ['DanhMucThuVien', 'Đào tạo sản phẩm;Kỹ thuật & lắp đặt;Bảng giá & chính sách;Kịch bản tư vấn;Công trình tiêu biểu;Hồ sơ năng lực;Khác', 'Danh mục của mục Thư viện'],
   ['NhomVideo', 'Hiện trạng công trình;Mái nhà / mặt bằng;Lắp đặt;Nghiệm thu / bàn giao;Khác', 'Loại video của khách hàng']
 ];
 
@@ -332,7 +335,7 @@ function userInfo_(u) {
 // ============================================================
 // Các thao tác làm thay đổi dữ liệu → tăng "phiên bản dữ liệu" để máy khác biết mà cập nhật ngay.
 // FULL: thay đổi kiểu "cả bảng" (gộp khách, sửa người dùng) → máy khác tải lại toàn bộ thay vì chỉ phần thay đổi.
-const WRITE_ACTIONS = ['saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser', 'uploadFile', 'deleteFile', 'renameFile'];
+const WRITE_ACTIONS = ['saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser', 'uploadFile', 'deleteFile', 'renameFile', 'saveLibItem', 'deleteLibItem'];
 const FULL_ACTIONS = ['mergeCustomers', 'saveUser'];
 
 function api(token, action, data) {
@@ -403,7 +406,7 @@ function delta_(user, since, logRow, v) {
     });
   }
   return { delta: true, v: v, fv: fv, logRow: last, customers: customers, removed: removed, logs: logs,
-    users: activeUsers_(), cfg: getConfig_(), user: user };
+    users: activeUsers_(), cfg: getConfig_(), user: user, lv: verGet_('LIB_VER') };
 }
 function bumpVer_(full) {
   const lock = LockService.getScriptLock();
@@ -443,6 +446,10 @@ function apiRun_(user, token, action, data) {
     case 'getFile': return getFile_(user, data.MaTep);
     case 'getFileChunk': return getFileChunk_(user, data.MaTep, Number(data.start) || 0, Number(data.len) || 0);
     case 'renameFile': return renameFile_(user, data.MaTep, data.TieuDe);
+    case 'listLibrary': return listLibrary_(user);
+    case 'saveLibItem': requireAdmin_(user); return saveLibItem_(user, data);
+    case 'deleteLibItem': requireAdmin_(user); return deleteLibItem_(user, data.MaTL);
+    case 'getLibChunk': return getLibChunk_(user, data.MaTL, Number(data.start) || 0, Number(data.len) || 0);
     case 'resolveMapLink': return resolveMapLink_(data.url);
     case 'logout':
       PropertiesService.getScriptProperties().deleteProperty('S_' + sha256_(token));
@@ -481,7 +488,7 @@ function bootstrap_(user) {
     users: activeUsers_(),
     customers: customers,
     logs: logs,
-    v: v, fv: fv, logRow: allLogs._last || 1,
+    v: v, fv: fv, logRow: allLogs._last || 1, lv: verGet_('LIB_VER'),
     syncedAt: nowStr_()
   };
 }
@@ -988,7 +995,7 @@ function getConfig_() {
       cachePut_(CACHE_CFG, map, 300);
     } catch (e) { /* chưa setup: dùng mặc định */ }
   }
-  const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi', 'NhomAnh', 'NhomPDF', 'NhomVideo'];
+  const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi', 'NhomAnh', 'NhomPDF', 'NhomVideo', 'DanhMucThuVien'];
   const cfg = {};
   Object.keys(map).forEach(function (k) {
     cfg[k] = lists.indexOf(k) >= 0
@@ -1501,8 +1508,12 @@ function deleteFile_(user, maTep) {
 function getFileChunk_(user, maTep, start, len) {
   const f = findFileRow_(maTep);
   checkOwn_(user, findCustomerFast_(f.MaKH));
-  const total = Number(f.KichThuoc) || 0;
+  return readDriveChunk_(f.FileId, Number(f.KichThuoc) || 0, start, len, f.MimeType);
+}
+function readDriveChunk_(fileId, total, start, len, mime) {
+  const f = { FileId: fileId, MimeType: mime };
   len = Math.max(1, Math.min(len || 6291456, 6291456));
+  if (!total) total = DriveApp.getFileById(fileId).getSize();
   const end = Math.min(total, start + len) - 1;
   let bytes;
   try {
@@ -1609,4 +1620,154 @@ function resolveMapLink_(url) {
     break;
   }
   return { hops: hops, text: text };
+}
+
+
+// ============================================================
+//  THƯ VIỆN: ảnh, video, PDF, liên kết phục vụ đào tạo / tư vấn bán hàng
+//  Quản trị viên đăng / sửa / xóa; mọi người dùng được xem, tải về, gửi cho khách.
+// ============================================================
+const LIB_ROOT_NAME = 'Solar Sông Lam – Thư viện';
+const LIB_LIMITS = { img: 5 * 1024 * 1024, pdf: 20 * 1024 * 1024, video: 30 * 1024 * 1024 };
+
+function ensureLibSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(SHEET.LIBRARY);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET.LIBRARY);
+    sh.getRange(1, 1, 1, HEADERS.ThuVien.length).setValues([HEADERS.ThuVien]).setFontWeight('bold').setBackground('#fde68a');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function libRoot_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('LIB_ROOT');
+  if (id) { try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* tạo lại */ } }
+  const root = DriveApp.createFolder(LIB_ROOT_NAME);
+  props.setProperty('LIB_ROOT', root.getId());
+  return root;
+}
+function libFolder_(cat) {
+  const root = libRoot_(), name = String(cat || 'Khác').replace(/[\\/:*?"<>|]/g, ' ').slice(0, 100);
+  const it = root.getFoldersByName(name);
+  return it.hasNext() ? it.next() : root.createFolder(name);
+}
+function libBump_() { verSet_({ LIB_VER: String(Date.now()) }); }
+function libMeta_(r) {
+  return { MaTL: r.MaTL, TieuDe: r.TieuDe, MoTa: r.MoTa, DanhMuc: r.DanhMuc, Loai: r.Loai, MimeType: r.MimeType,
+    KichThuoc: Number(r.KichThuoc) || 0, Link: r.Link || '', Ghim: isTrue_(r.Ghim), NgayTao: r.NgayTao, NguoiTao: r.NguoiTao, NgayCapNhat: r.NgayCapNhat };
+}
+function listLibrary_(user) {
+  ensureLibSheet_();
+  const rows = readTable_(SHEET.LIBRARY);
+  const cache = CacheService.getScriptCache();
+  const keys = rows.filter(function (r) { return r.ThumbId; }).map(function (r) { return 'TL_' + r.MaTL; });
+  let hit = {};
+  try { hit = keys.length ? cache.getAll(keys) : {}; } catch (e) { hit = {}; }
+  const put = {};
+  const items = rows.map(function (r) {
+    const m = libMeta_(r);
+    m.thumb = '';
+    if (r.ThumbId) {
+      m.thumb = hit['TL_' + r.MaTL] || '';
+      if (!m.thumb) {
+        try { const b = DriveApp.getFileById(r.ThumbId).getBlob(); m.thumb = 'data:image/jpeg;base64,' + Utilities.base64Encode(b.getBytes()); } catch (e) { m.thumb = ''; }
+        if (m.thumb && m.thumb.length < 95000) put['TL_' + r.MaTL] = m.thumb;
+      }
+    }
+    return m;
+  });
+  try { if (Object.keys(put).length) cache.putAll(put, THUMB_TTL); } catch (e) { /* bỏ qua */ }
+  return { items: items, lv: verGet_('LIB_VER') };
+}
+/** Thêm mới (có file hoặc liên kết) hoặc sửa thông tin (tiêu đề, mô tả, danh mục, ghim) */
+function saveLibItem_(user, d) {
+  ensureLibSheet_();
+  const cfg = getConfig_();
+  const cats = cfg.DanhMucThuVien || ['Khác'];
+  const sh = sheet_(SHEET.LIBRARY), headers = headerRow_(sh);
+  const tieuDe = String(d.TieuDe || '').trim().slice(0, 150);
+  if (!tieuDe) throw new Error('Vui lòng nhập tiêu đề.');
+  const cat = cats.indexOf(d.DanhMuc) >= 0 ? d.DanhMuc : cats[cats.length - 1];
+  const now = nowStr_();
+  if (d.MaTL) { // sửa thông tin
+    const lock = getLock_();
+    try {
+      const r = readTable_(SHEET.LIBRARY).filter(function (x) { return x.MaTL === d.MaTL; })[0];
+      if (!r) throw new Error('Không tìm thấy tài liệu (có thể đã bị xóa).');
+      const upd = { TieuDe: tieuDe, MoTa: String(d.MoTa || '').slice(0, 1000), DanhMuc: cat, Ghim: !!d.Ghim, NgayCapNhat: now };
+      if (r.Loai === 'link') upd.Link = cleanLink_(d.Link || r.Link);
+      updateCells_(SHEET.LIBRARY, r._row, upd, r);
+      libBump_();
+      return { item: libMeta_(Object.assign({}, r, upd)) };
+    } finally { lock.releaseLock(); }
+  }
+  const loai = ['img', 'video', 'pdf', 'link'].indexOf(d.Loai) >= 0 ? d.Loai : '';
+  if (!loai) throw new Error('Loại tài liệu không hợp lệ.');
+  const row = { MaTL: '', TieuDe: tieuDe, MoTa: String(d.MoTa || '').slice(0, 1000), DanhMuc: cat, Loai: loai, MimeType: '', KichThuoc: 0,
+    FileId: '', ThumbId: '', Link: '', Ghim: !!d.Ghim, NgayTao: now, NguoiTao: user.email, NgayCapNhat: now };
+  let file = null, thumbFile = null;
+  if (loai === 'link') {
+    row.Link = cleanLink_(d.Link);
+  } else {
+    const data = String(d.data || '').replace(/\s/g, '');
+    if (!data) throw new Error('Chưa có file.');
+    const size = b64Size_(data), head = Utilities.base64Decode(data.slice(0, 24));
+    if (size > LIB_LIMITS[loai]) throw new Error((loai === 'img' ? 'Ảnh' : loai === 'pdf' ? 'File PDF' : 'Video') + ' quá lớn (tối đa ' + Math.round(LIB_LIMITS[loai] / 1048576) + ' MB).');
+    let mime = 'image/jpeg', ext = '.jpg';
+    if (loai === 'pdf') {
+      if (!(head[0] === 37 && head[1] === 80 && head[2] === 68 && head[3] === 70)) throw new Error('File không phải PDF.');
+      mime = 'application/pdf'; ext = '.pdf';
+    }
+    if (loai === 'video') {
+      const isWebm = head[0] === 26 && head[1] === 69 && head[2] === -33 && head[3] === -93;
+      const isMp4 = head[4] === 102 && head[5] === 116 && head[6] === 121 && head[7] === 112;
+      if (!isWebm && !isMp4) throw new Error('File không phải video (chỉ nhận MP4, MOV, WebM).');
+      if (isWebm) { mime = 'video/webm'; ext = '.webm'; } else if (/quicktime/i.test(d.MimeType || '')) { mime = 'video/quicktime'; ext = '.mov'; } else { mime = 'video/mp4'; ext = '.mp4'; }
+    }
+    const folder = libFolder_(cat);
+    const name = (tieuDe + ' ' + Utilities.formatDate(new Date(), tz_(), 'yyyyMMdd_HHmmss')).replace(/[\\/:*?"<>|]/g, ' ') + ext;
+    if (size <= 8 * 1024 * 1024) file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, name));
+    else file = DriveApp.getFileById(driveUploadB64_(folder.getId(), name, mime, data));
+    if (d.thumb) {
+      try { const tb = Utilities.base64Decode(String(d.thumb)); if (tb.length <= THUMB_MAX_BYTES) thumbFile = folder.createFile(Utilities.newBlob(tb, 'image/jpeg', 'nho_' + name + '.jpg')); } catch (e) { thumbFile = null; }
+    }
+    row.MimeType = mime; row.KichThuoc = size; row.FileId = file.getId(); row.ThumbId = thumbFile ? thumbFile.getId() : '';
+  }
+  const lock = getLock_();
+  try {
+    row.MaTL = nextId_('TL', 5);
+    sh.appendRow(headers.map(function (h) { return toCell_(h, row[h]); }));
+    libBump_();
+  } finally { lock.releaseLock(); }
+  const m = libMeta_(row);
+  m.thumb = thumbFile && d.thumb ? 'data:image/jpeg;base64,' + d.thumb : '';
+  if (m.thumb && m.thumb.length < 95000) { try { CacheService.getScriptCache().put('TL_' + row.MaTL, m.thumb, THUMB_TTL); } catch (e) { /* bỏ qua */ } }
+  return { item: m };
+}
+function cleanLink_(u) {
+  u = String(u || '').trim();
+  if (!/^https?:\/\/[^\s]+$/i.test(u)) throw new Error('Liên kết không hợp lệ (phải bắt đầu bằng http:// hoặc https://).');
+  return u.slice(0, 1000);
+}
+function deleteLibItem_(user, maTL) {
+  ensureLibSheet_();
+  let r;
+  const lock = getLock_();
+  try {
+    r = readTable_(SHEET.LIBRARY).filter(function (x) { return x.MaTL === maTL; })[0];
+    if (!r) throw new Error('Không tìm thấy tài liệu (có thể đã bị xóa).');
+    sheet_(SHEET.LIBRARY).deleteRow(r._row);
+    libBump_();
+  } finally { lock.releaseLock(); }
+  trashDrive_(r.FileId); trashDrive_(r.ThumbId); // vào Thùng rác Drive, 30 ngày sau tự xóa hẳn
+  return { ok: true };
+}
+/** Mọi người dùng được tải tài liệu thư viện; file lớn tải từng phần 6 MB */
+function getLibChunk_(user, maTL, start, len) {
+  ensureLibSheet_();
+  const r = readTable_(SHEET.LIBRARY).filter(function (x) { return x.MaTL === maTL; })[0];
+  if (!r || !r.FileId) throw new Error('Không tìm thấy tài liệu (có thể đã bị xóa).');
+  return readDriveChunk_(r.FileId, Number(r.KichThuoc) || 0, start, len, r.MimeType);
 }

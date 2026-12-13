@@ -61,3 +61,11 @@ App gồm 2 phần:
 - **Chọn video có sẵn**: MP4 / MOV / WebM, tối đa 30 MB và 90 giây (video từ app camera của điện thoại thường rất nặng — nên quay trong app).
 - File > 8 MB được lưu qua Drive API (không giải mã trong bộ nhớ Apps Script); mở video/PDF lớn được tải từng phần 6 MB.
 - Sau khi dán Code.gs mới: chạy **setupFiles** một lần — nhật ký sẽ báo "✅ Tải file lớn … hoạt động".
+
+## Thư viện (tài liệu đào tạo / tư vấn bán hàng)
+- Mục **📚 Thư viện**: mọi người xem, tải về và **📤 Gửi cho khách** (Zalo, Messenger… qua bảng chia sẻ của điện thoại). Chỉ **Quản trị** được thêm / sửa / ghim / xóa.
+- Loại tài liệu: ảnh (≤5 MB/ảnh, chọn nhiều ảnh cùng lúc), video (≤30 MB, **không giới hạn thời lượng**, chọn file hoặc quay ngay), PDF (≤20 MB), liên kết (YouTube phát ngay trong app; Google Drive, website mở tab mới).
+- Video dài / nặng hơn 30 MB: đưa lên YouTube (chế độ "Không công khai") hoặc Google Drive rồi thêm dạng **Liên kết**.
+- File lưu trong thư mục Drive **"Solar Sông Lam – Thư viện"**, mỗi danh mục một thư mục con. Danh sách nằm ở sheet **ThuVien** (tự tạo).
+- Sửa danh mục ở sheet **CauHinh**, dòng **DanhMucThuVien** (các mục cách nhau bằng dấu `;`).
+- Trên điện thoại: **Báo cáo** và **Quản trị** nằm trong nút **☰ Khác** ở thanh dưới.
