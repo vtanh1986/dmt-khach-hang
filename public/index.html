@@ -1778,15 +1778,19 @@ function recSave() {
 }
 function uploadVideo(ma, blob, mime, nhom, ten, replaceId, thumb, fname) {
   var tmpId = 'UP' + (++upSeq), rd = new FileReader();
+  // Hiện ô "đang tải" ngay, trong lúc đọc file video (có thể mất 1–2 giây với file lớn)
+  var old = replaceId ? fileById(ma, replaceId) : null;
+  var row = { MaTep: tmpId, MaKH: ma, Loai: 'video', Nhom: nhom, TieuDe: ten || '', thumb: thumb || '', KichThuoc: blob.size, _up: true, _pct: 0 };
+  if (old) { S.files[ma].list = S.files[ma].list.map(function (f) { return f === old ? row : f; }); rerenderFiles(ma); }
+  else addUpTile(ma, row);
   rd.onload = function () {
-    var old = replaceId ? fileById(ma, replaceId) : null;
-    var row = { MaTep: tmpId, MaKH: ma, Loai: 'video', Nhom: nhom, TieuDe: ten || '', thumb: thumb || '', KichThuoc: blob.size, _up: true, _pct: 0 };
-    if (old) { S.files[ma].list = S.files[ma].list.map(function (f) { return f === old ? row : f; }); rerenderFiles(ma); }
-    else addUpTile(ma, row);
     sendFile(ma, tmpId, { MaKH: ma, Loai: 'video', Nhom: nhom, TieuDe: ten || '', MimeType: mime || blob.type, TenFile: fname || blob.name || 'video',
       data: String(rd.result).split(',')[1], thumb: thumb ? thumb.split(',')[1] : '', replace: replaceId || '' }, old);
   };
-  rd.onerror = function () { toast('Không đọc được video', 'err'); };
+  rd.onerror = function () {
+    var st = S.files[ma]; if (st && st.list) st.list = st.list.map(function (f) { return f.MaTep === tmpId ? old : f; }).filter(Boolean);
+    rerenderFiles(ma); toast('Không đọc được video', 'err');
+  };
   rd.readAsDataURL(blob);
 }
 function renameFileUI(ma, id) {
@@ -1837,14 +1841,17 @@ function uploadPdf(ma, file, nhom, replaceId, ten) {
   if (file.size > PDF_MAX) { toast('File PDF quá lớn (' + fmtSize(file.size) + '). Tối đa 20 MB.', 'err'); return; }
   var tmpId = 'UP' + (++upSeq);
   var rd = new FileReader();
+  var old = replaceId ? fileById(ma, replaceId) : null;
+  var row = { MaTep: tmpId, MaKH: ma, Loai: 'pdf', Nhom: nhom, TieuDe: ten || '', TenFile: file.name, KichThuoc: file.size, _up: true, _pct: 0 };
+  if (old) { S.files[ma].list = S.files[ma].list.map(function (f) { return f === old ? row : f; }); rerenderFiles(ma); }
+  else addUpTile(ma, row);
   rd.onload = function () {
-    var old = replaceId ? fileById(ma, replaceId) : null;
-    var row = { MaTep: tmpId, MaKH: ma, Loai: 'pdf', Nhom: nhom, TieuDe: ten || '', TenFile: file.name, KichThuoc: file.size, _up: true, _pct: 0 };
-    if (old) { S.files[ma].list = S.files[ma].list.map(function (f) { return f === old ? row : f; }); rerenderFiles(ma); }
-    else addUpTile(ma, row);
     sendFile(ma, tmpId, { MaKH: ma, Loai: 'pdf', Nhom: nhom, TieuDe: ten || '', TenFile: file.name, data: String(rd.result).split(',')[1], replace: replaceId || '' }, old);
   };
-  rd.onerror = function () { toast('Không đọc được file', 'err'); };
+  rd.onerror = function () {
+    var st = S.files[ma]; if (st && st.list) st.list = st.list.map(function (f) { return f.MaTep === tmpId ? old : f; }).filter(Boolean);
+    rerenderFiles(ma); toast('Không đọc được file', 'err');
+  };
   rd.readAsDataURL(file);
 }
 // Gửi file. Lưu ý: không dùng XHR có theo dõi % tải lên — trình duyệt sẽ gửi yêu cầu "preflight" (OPTIONS)
