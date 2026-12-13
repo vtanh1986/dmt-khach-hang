@@ -3057,6 +3057,14 @@ function appDialog(o) {
 }
 // Khi hộp thoại đang mở: phím chỉ dành cho hộp thoại (không lọt xuống cửa sổ phía sau)
 document.addEventListener('keydown', function (e) { if (DLG && DLG.key && (e.key === 'Escape' || e.key === 'Enter')) { e.stopImmediatePropagation(); DLG.key(e); } }, true);
+// Phím Esc: tắt cửa sổ đang mở (đang xem ảnh toàn màn hình thì thu nhỏ lại trước). Hộp xác nhận của app tự xử lý Esc riêng.
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || DLG || $('modal').classList.contains('hidden')) return;
+  e.preventDefault();
+  if ($('modal').classList.contains('fullview')) { $('modal').classList.remove('fullview'); return; }
+  if (typeof locStop === 'function') locStop();
+  closeModal();
+});
 function appConfirm(msg, o) { return appDialog(Object.assign({ msg: msg }, o || {})); }
 function appPrompt(title, value, o) { o = o || {}; return appDialog({ title: title, input: { value: value || '', placeholder: o.placeholder || '', max: o.max || 200 }, ok: o.ok || 'Lưu' }); }
 function openModal(html) { $('modalBody').innerHTML = html; $('modal').classList.remove('hidden'); }
