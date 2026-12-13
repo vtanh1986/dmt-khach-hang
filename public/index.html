@@ -147,7 +147,8 @@
   .mini{font-size:13px;display:grid;gap:3px;word-break:break-word}
   .mini .diff{background:#fef3c7;border-radius:4px}
   @media (max-width:420px){ .pair{grid-template-columns:1fr} }
-  .files .fh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px}
+  .files .fh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:2px 8px;flex-wrap:wrap}
+  .files .fh b{white-space:nowrap}
   .files .fh b{font-size:15px}
   .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
   .ft{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f8fafc;aspect-ratio:1/1;display:flex;flex-direction:column}
@@ -167,7 +168,11 @@
   .ft.add{border:2px dashed #cbd5e1;background:#fff;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);font-size:13px;text-align:center;gap:2px}
   .ft.add .ic{font-size:24px}
   .fpdf{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:10px;background:#fff}
+  .fpdf{flex-wrap:wrap}
   .fpdf .nm{flex:1;min-width:0;font-size:13px} .fpdf .nm div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fpdf .fa{display:flex;gap:6px;margin-left:auto}
+  /* Điện thoại: tên file PDF chiếm cả dòng, các nút xuống dòng dưới */
+  @media (max-width:560px){ .fpdf .nm{flex:1 1 calc(100% - 40px)} .fpdf .fa{width:100%;justify-content:flex-end} .fpdf .fa .btn{flex:1;max-width:90px} }
   .fpdf.add{border-style:dashed;justify-content:center;cursor:pointer;color:var(--muted);font-size:14px}
   .pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
   .pick label{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px;border:1px solid var(--line);border-radius:12px;cursor:pointer;font-weight:600;font-size:14px;background:#fff}
@@ -1556,7 +1561,7 @@ function filesHtml(c) {
     return '<div class="fpdf"><span style="font-size:24px">📄</span><div class="nm"><div>' +
       (f.TieuDe ? '<b>' + esc(f.TieuDe) + '</b> · ' + esc(f.Nhom) : '<b>' + esc(f.Nhom) + '</b> · ' + esc(f.TenFile)) + '</div>' +
       '<div class="muted">' + (f._up ? '⏳ Đang tải lên… ' + (f._pct ? f._pct + '%' : '') : fmtSize(f.KichThuoc) + ' · ' + esc(fmtDate(f.NgayTai))) + '</div></div>' +
-      (f._up ? '' : '<button class="btn sm" data-act="viewFile" data-id="' + id + '">Xem</button><button class="btn sm" data-act="renFile" data-id="' + id + '" title="Đặt tên">✏️</button><button class="btn sm" data-act="replPdf" data-id="' + id + '" title="Thay file PDF này">🔄</button><button class="btn sm" data-act="delFile" data-id="' + id + '" title="Xóa">🗑️</button>') + '</div>';
+      (f._up ? '' : '<div class="fa"><button class="btn sm" data-act="viewFile" data-id="' + id + '">Xem</button><button class="btn sm" data-act="renFile" data-id="' + id + '" title="Đặt tên">✏️</button><button class="btn sm" data-act="replPdf" data-id="' + id + '" title="Thay file PDF này">🔄</button><button class="btn sm" data-act="delFile" data-id="' + id + '" title="Xóa">🗑️</button></div>') + '</div>';
   }).join('');
   if (pdfs.length < FILE_MAX_PDF) pdf += '<div class="fpdf add" data-act="addPdf">📄 ' + (pdfs.length ? 'Thêm file PDF (còn ' + (FILE_MAX_PDF - pdfs.length) + ')' : 'Tải file PDF (báo giá, hợp đồng…)') + ' – tối đa 20 MB/file</div>';
   return '<div class="card files">' + head + '<span class="muted small">Ảnh ' + imgs.length + '/' + FILE_MAX_IMG + ' · Video ' + vids.length + '/' + FILE_MAX_VIDEO + ' · PDF ' + pdfs.length + '/' + FILE_MAX_PDF + '</span></div>' +
