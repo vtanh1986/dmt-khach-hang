@@ -40,6 +40,12 @@ const HEADERS = {
 
 const ROLE_ADMIN = 'Quản trị';
 const ROLE_SALE = 'Nhân viên';
+// Kỹ thuật: xem toàn bộ khách (không sửa / xóa / ghi chăm sóc), được đính kèm ảnh / video / PDF; không xem Báo cáo, không được phân phụ trách
+const ROLE_TECH = 'Kỹ thuật';
+const TECH_ACTIONS = ['bootstrap', 'getCustomer', 'listFiles', 'getFile', 'getFileChunk', 'uploadFile', 'deleteFile', 'renameFile', 'noteFiles',
+  'listLibrary', 'getLibChunk', 'resolveMapLink', 'logout'];
+/** Quản trị và Kỹ thuật thấy toàn bộ khách; Nhân viên chỉ thấy khách mình phụ trách */
+function seesAll_(user) { return user.role === 'admin' || user.role === 'tech'; }
 const STATUS_ACTIVE = 'Hoạt động';
 const STATUS_LOCKED = 'Khóa';
 const TYPE_HOME = 'Hộ gia đình';
@@ -174,7 +180,7 @@ function setup() {
   }
 
   // Danh sách chọn cho cột Vai trò & Trạng thái
-  const roleRule = SpreadsheetApp.newDataValidation().requireValueInList([ROLE_ADMIN, ROLE_SALE], true).build();
+  const roleRule = SpreadsheetApp.newDataValidation().requireValueInList([ROLE_ADMIN, ROLE_TECH, ROLE_SALE], true).build();
   const statusRule = SpreadsheetApp.newDataValidation().requireValueInList([STATUS_ACTIVE, STATUS_LOCKED], true).build();
   usersSh.getRange(2, 3, 500, 1).setDataValidation(roleRule);
   usersSh.getRange(2, 4, 500, 1).setDataValidation(statusRule);
@@ -329,7 +335,7 @@ function userInfo_(u) {
   return {
     email: normEmail_(u.Email),
     name: u.HoTen || u.Email,
-    role: u.VaiTro === ROLE_ADMIN ? 'admin' : 'sale'
+    role: u.VaiTro === ROLE_ADMIN ? 'admin' : u.VaiTro === ROLE_TECH ? 'tech' : 'sale'
   };
 }
 
@@ -338,7 +344,7 @@ function userInfo_(u) {
 // ============================================================
 // Các thao tác làm thay đổi dữ liệu → tăng "phiên bản dữ liệu" để máy khác biết mà cập nhật ngay.
 // FULL: thay đổi kiểu "cả bảng" (gộp khách, sửa người dùng) → máy khác tải lại toàn bộ thay vì chỉ phần thay đổi.
-const WRITE_ACTIONS = ['runArchive', 'restoreArchived', 'saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser', 'uploadFile', 'deleteFile', 'renameFile', 'saveLibItem', 'deleteLibItem'];
+const WRITE_ACTIONS = ['noteFiles', 'runArchive', 'restoreArchived', 'saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser', 'uploadFile', 'deleteFile', 'renameFile', 'saveLibItem', 'deleteLibItem'];
 const FULL_ACTIONS = ['mergeCustomers', 'saveUser', 'runArchive', 'restoreArchived'];
 
 function api(token, action, data) {
@@ -362,6 +368,7 @@ function api(token, action, data) {
     if (old) return old;
     delete data._qid;
   }
+  if (user.role === 'tech' && TECH_ACTIONS.indexOf(action) < 0) throw new Error('Vai trò Kỹ thuật chỉ được xem khách hàng và đính kèm ảnh / video / PDF.');
   const res = apiRun_(user, token, action, data);
   if (WRITE_ACTIONS.indexOf(action) >= 0 && res && typeof res === 'object' && res.changed !== false) {
     const b = bumpVer_(FULL_ACTIONS.indexOf(action) >= 0);
@@ -401,7 +408,7 @@ function delta_(user, since, logRow, v) {
   const rows = big ? readCols_(SHEET.CUSTOMERS, ['MaKH', 'NhanVienPhuTrach', 'DaXoa', 'CapNhatMs']) : readTable_(SHEET.CUSTOMERS);
   const visible = {}, customers = [], removed = [], changedRows = [];
   rows.forEach(function (c) {
-    const ok = !isTrue_(c.DaXoa) && (user.role === 'admin' || normEmail_(c.NhanVienPhuTrach) === user.email);
+    const ok = !isTrue_(c.DaXoa) && (seesAll_(user) || normEmail_(c.NhanVienPhuTrach) === user.email);
     if (ok) visible[c.MaKH] = 1;
     if (Number(c.CapNhatMs || 0) > since) {
       if (!ok) removed.push(c.MaKH);
@@ -469,6 +476,7 @@ function apiRun_(user, token, action, data) {
     case 'deleteLibItem': requireAdmin_(user); return deleteLibItem_(user, data.MaTL);
     case 'getLibChunk': return getLibChunk_(user, data.MaTL, Number(data.start) || 0, Number(data.len) || 0);
     case 'resolveMapLink': return resolveMapLink_(data.url);
+    case 'noteFiles': return noteFiles_(user, data);
     case 'careIndex': return careIndex_(user);
     case 'driveUsage': requireAdmin_(user); return driveUsage_(true);
     case 'archiveInfo': requireAdmin_(user); return archiveInfo_();
@@ -542,13 +550,13 @@ function activeUsers_() {
 function visibleCustomers_(user) {
   return readTable_(SHEET.CUSTOMERS)
     .filter(function (c) {
-      return !isTrue_(c.DaXoa) && (user.role === 'admin' || normEmail_(c.NhanVienPhuTrach) === user.email);
+      return !isTrue_(c.DaXoa) && (seesAll_(user) || normEmail_(c.NhanVienPhuTrach) === user.email);
     })
     .map(pub_);
 }
 
 function checkOwn_(user, rec) {
-  if (user.role !== 'admin' && normEmail_(rec.NhanVienPhuTrach) !== user.email) {
+  if (!seesAll_(user) && normEmail_(rec.NhanVienPhuTrach) !== user.email) {
     throw new Error('Bạn không có quyền với khách hàng này.');
   }
 }
@@ -689,7 +697,7 @@ function saveCustomer_(user, d) {
     // Người phụ trách: admin được giao cho người khác, nhân viên thì luôn là chính mình
     if (user.role === 'admin') {
       const assignee = normEmail_(d.NhanVienPhuTrach) || normEmail_(rec.NhanVienPhuTrach) || user.email;
-      const ok = activeUsers_().some(function (u) { return u.email === assignee; });
+      const ok = activeUsers_().some(function (u) { return u.email === assignee && u.role !== ROLE_TECH; });
       if (!ok && assignee !== normEmail_(rec.NhanVienPhuTrach)) throw new Error('Người phụ trách không hợp lệ hoặc đã bị khóa.');
       merged.NhanVienPhuTrach = assignee;
     } else {
@@ -835,7 +843,7 @@ function saveUser_(admin, d) {
   try {
     const email = normEmail_(d.Email);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email không hợp lệ.');
-    const role = d.VaiTro === ROLE_ADMIN ? ROLE_ADMIN : ROLE_SALE;
+    const role = d.VaiTro === ROLE_ADMIN ? ROLE_ADMIN : d.VaiTro === ROLE_TECH ? ROLE_TECH : ROLE_SALE;
     const status = d.TrangThai === STATUS_LOCKED ? STATUS_LOCKED : STATUS_ACTIVE;
     const name = String(d.HoTen || '').trim().slice(0, 100) || email;
 
@@ -1050,7 +1058,16 @@ function findUser_(email) {
 }
 
 /** Thêm vào sheet CauHinh các dòng cấu hình mới (nếu chưa có) để quản trị viên sửa được. Chạy khi quản trị viên đăng nhập. */
+/** Cột Vai trò trong NguoiDung: danh sách chọn có cả "Kỹ thuật" (sheet tạo từ trước chỉ có 2 vai trò) */
+function ensureRoleRule_() {
+  try {
+    const sh = SpreadsheetApp.getActive().getSheetByName(SHEET.USERS); if (!sh) return;
+    const rule = SpreadsheetApp.newDataValidation().requireValueInList([ROLE_ADMIN, ROLE_TECH, ROLE_SALE], true).build();
+    sh.getRange(2, 3, Math.max(500, sh.getLastRow()), 1).setDataValidation(rule);
+  } catch (e) { /* bỏ qua */ }
+}
 function ensureConfigRows_() {
+  ensureRoleRule_();
   try {
     const sh = sheet_(SHEET.CONFIG);
     const have = {};
@@ -1538,6 +1555,7 @@ function uploadFile_(user, d) {
     const files = filesOf_(rec0.MaKH);
     // Thay: chỉ thay đúng file được chọn. Thêm mới: không vượt 10 ảnh / 5 video / 3 PDF.
     removed = files.filter(function (f) { return d.replace && f.MaTep === d.replace && f.Loai === loai; });
+    if (user.role === 'tech' && removed.some(function (f) { return normEmail_(f.NguoiTai) !== user.email; })) throw new Error('Kỹ thuật chỉ được thay file do mình tải lên.');
     const left = files.filter(function (f) { return removed.indexOf(f) < 0; });
     const max = FILE_RULES[loai].max;
     if (left.filter(function (f) { return f.Loai === loai; }).length >= max) {
@@ -1571,9 +1589,13 @@ function findFileRow_(maTep) {
   return f;
 }
 
+function techOwnFile_(user, f) {
+  if (user.role === 'tech' && normEmail_(f.NguoiTai) !== user.email) throw new Error('Kỹ thuật chỉ được đổi tên / xóa file do mình tải lên.');
+}
 function deleteFile_(user, maTep) {
   const f0 = findFileRow_(maTep);
   checkOwn_(user, findCustomerFast_(f0.MaKH));
+  techOwnFile_(user, f0);
   let customer;
   const lock = getLock_();
   try {
@@ -1615,6 +1637,7 @@ function readDriveChunk_(fileId, total, start, len, mime) {
 function renameFile_(user, maTep, tieuDe) {
   const f0 = findFileRow_(maTep);
   checkOwn_(user, findCustomerFast_(f0.MaKH));
+  techOwnFile_(user, f0);
   tieuDe = String(tieuDe || '').trim().slice(0, 120);
   let customer, meta;
   const lock = getLock_();
@@ -2158,4 +2181,16 @@ function driveUsage_(detail) {
   const top = Object.keys(per).map(function (k) { const x = per[k]; x.ten = names[k] || ''; x.arch = !!arch[k]; return x; })
     .sort(function (a, b) { return b.size - a.size; }).slice(0, 10);
   return Object.assign({}, base, { app: cust + lib, cust: cust, lib: lib, top: top });
+}
+
+/** Kỹ thuật đính kèm xong 1 lượt file → ghi 1 dòng vào lịch sử để nhân viên phụ trách biết (không tính là lượt chăm sóc) */
+function noteFiles_(user, d) {
+  const rec = findCustomerFast_(d.MaKH);
+  checkOwn_(user, rec);
+  const parts = [];
+  [['img', 'ảnh'], ['video', 'video'], ['pdf', 'file PDF']].forEach(function (k) { const n = Math.max(0, Math.min(50, Number(d[k[0]]) || 0)); if (n) parts.push(n + ' ' + k[1]); });
+  if (!parts.length) return { ok: true, changed: false };
+  const u = usersCached_().filter(function (x) { return normEmail_(x.Email) === user.email; })[0];
+  const log = appendLog_({ MaKH: rec.MaKH, HinhThuc: 'Hệ thống', NoiDung: '📎 ' + (u && u.HoTen || user.email) + ' (Kỹ thuật) đã thêm ' + parts.join(', '), NguoiGhi: user.email });
+  return { ok: true, log: pub_(log) };
 }

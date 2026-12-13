@@ -285,6 +285,11 @@
   .fieldset > .legend{font-weight:700;margin-top:10px;color:var(--sun-d)}
   .inline{display:flex;gap:6px} .inline input{flex:1}
   .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  /* Kỹ thuật: chỉ xem + đính kèm file */
+  body.role-tech .tabbar [data-tab=today], body.role-tech [data-tab=new], body.role-tech [data-tab=report], body.role-tech #bell,
+  body.role-tech [data-act=edit], body.role-tech [data-act=delete], body.role-tech [data-act=locPick], body.role-tech .loc-edit, body.role-tech .act2,
+  body.role-tech [data-act=accept]{display:none!important}
+  .tech-note{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:10px;padding:8px 12px;font-size:13px;margin:0 0 10px}
   .act2 .btn{padding:12px 8px;font-weight:700}
   .stage-btn{background:#fff7ed;border-color:#fdba74;color:#9a3412}
   .stg-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -615,6 +620,14 @@ var APPLIED_LOCALLY = { saveCustomer: 1, addLog: 1, acceptCustomer: 1, uploadFil
 function noteVer(res) {
   if (res && res._v && S.ver && String(res._vp) === String(S.ver)) S.ver = String(res._v);
 }
+/* Vai trò: Quản trị (admin) · Kỹ thuật (tech: xem toàn bộ khách, chỉ đính kèm file) · Nhân viên (sale) */
+function isTech() { return !!(S.user && S.user.role === 'tech'); }
+function seesAll() { return !!(S.user && (S.user.role === 'admin' || S.user.role === 'tech')); }
+function homeTab() { return isTech() ? 'list' : 'today'; }
+// Người được phân phụ trách khách (không gồm Kỹ thuật)
+function staffUsers() { return (S.users || []).filter(function (u) { return u.role !== 'Kỹ thuật'; }); }
+// Kỹ thuật chỉ đổi tên / thay / xóa file do mình tải lên
+function canEditFile(f) { return !isTech() || String(f.NguoiTai || '').toLowerCase() === S.user.email; }
 function safe(p) { return p.catch(function (e) { var m = errMsg(e); if (m.indexOf('AUTH_REQUIRED') < 0) toast(m, 'err'); }); }
 
 /* ---- Dùng khi mất sóng: thêm / sửa khách, ghi chép được lưu vào hàng chờ trên máy (IndexedDB),
@@ -833,7 +846,7 @@ function submitOtp() {
 function afterLogin(res) {
   S.token = res.token; store(TOKEN_KEY, res.token);
   setLoginMsg('');
-  if (res.boot) { applyBoot(res.boot); setTab('today'); }
+  if (res.boot) { applyBoot(res.boot); setTab(homeTab()); }
   else startApp();
 }
 function forceLogout(msg) {
@@ -864,7 +877,8 @@ function applyBoot(res) {
   S.lastSync = Date.now();
   $('brandName').textContent = 'Quản lý khách hàng';
   $('whoName').textContent = S.user.name;
-  $('whoRole').textContent = '· ' + (S.user.role === 'admin' ? 'Quản trị' : 'Nhân viên');
+  $('whoRole').textContent = '· ' + (S.user.role === 'admin' ? 'Quản trị' : isTech() ? 'Kỹ thuật' : 'Nhân viên');
+  document.body.classList.toggle('role-tech', isTech());
   updateWhoDate();
   $('tabAdmin').classList.toggle('hidden', S.user.role !== 'admin');
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
@@ -877,7 +891,7 @@ function startApp() {
       if (cached.data.customers.some(function (c) { return /^TMP/.test(c.MaKH); })) cached.data.customers.forEach(function (c) { if (/^TMP/.test(c.MaKH)) c._pending = true; });
       // Hiện ngay dữ liệu đã lưu trên máy, rồi cập nhật từ máy chủ ở nền
       applyBoot(cached.data); S.lastSync = 0;
-      setTab('today');
+      setTab(homeTab());
       return syncNow();
     }
     return bootFromServer();
@@ -885,7 +899,7 @@ function startApp() {
 }
 function bootFromServer() {
   return call('bootstrap').then(function (res) {
-    applyBoot(res); setTab('today');
+    applyBoot(res); setTab(homeTab());
   }).catch(function (e) {
     var m = errMsg(e);
     if (m.indexOf('AUTH_REQUIRED') < 0) showLogin('Không tải được dữ liệu: ' + m, true);
@@ -1015,6 +1029,7 @@ function isPendingAccept(c) { return c.DaTiepNhan === false || String(c.DaTiepNh
 // Chuông: nhân viên = khách mới giao cho mình; quản trị = mọi khách đã giao mà người nhận chưa tiếp nhận
 function bellList() {
   if (!S.user) return [];
+  if (isTech()) return [];
   if (S.user.role !== 'admin') return myNewList();
   return S.customers.filter(isPendingAccept).sort(function (a, b) { return String(b.NgayGiao || '').localeCompare(String(a.NgayGiao || '')); });
 }
@@ -1064,7 +1079,7 @@ function custCard(c) {
     (isNewForMe(c) ? '<div class="r3" style="color:var(--red);font-weight:600">🆕 Giao bởi ' + esc(staffName(c.NguoiGiao)) + (c.NgayGiao ? ' · ' + esc(fmtDate(c.NgayGiao)) : '') + '</div>' :
       (S.user && S.user.role === 'admin' && isPendingAccept(c) ? '<div class="r3" style="color:var(--red);font-weight:600">⏳ ' + esc(staffName(c.NhanVienPhuTrach)) + ' chưa tiếp nhận' + (c.NgayGiao ? ' · giao ' + esc(fmtDate(c.NgayGiao)) : '') + '</div>' : '')) +
     '<div class="r2">📞 ' + esc(c.SoDienThoai) + (c.LoaiKH === BIZ && c.HoTen ? ' · ' + esc(c.HoTen) : '') + (place ? ' · ' + esc(place) : '') + '</div>' +
-    ((due || S.user.role === 'admin') ? '<div class="r3">' + due + (S.user.role === 'admin' ? (due ? ' · ' : '') + '👤 ' + esc(staffName(c.NhanVienPhuTrach)) : '') + '</div>' : '') +
+    ((due || seesAll()) ? '<div class="r3">' + due + (seesAll() ? (due ? ' · ' : '') + '👤 ' + esc(staffName(c.NhanVienPhuTrach)) : '') + '</div>' : '') +
     '</div>';
 }
 function section(title, list, emptyText, moreAct) {
@@ -1183,7 +1198,7 @@ function renderReport() {
   $('view').innerHTML =
     '<div class="rpt-filter"><select id="rpPeriod">' + optionsKV(periods, S.rpt.period) + '</select>' +
     (S.rpt.period === 'custom' ? '<input type="date" id="rpFrom" value="' + r[0] + '"><span class="rng">đến</span><input type="date" id="rpTo" value="' + r[1] + '">' : '') +
-    (admin ? '<select id="rpStaff">' + optionsKV([['', 'Toàn công ty']].concat(S.users.map(function (u) { return [u.email, u.name]; })), S.rpt.staff) + '</select>' : '') +
+    (admin ? '<select id="rpStaff">' + optionsKV([['', 'Toàn công ty']].concat(staffUsers().map(function (u) { return [u.email, u.name]; })), S.rpt.staff) + '</select>' : '') +
     '<span class="rng">' + fmtDate(r[0]) + ' – ' + fmtDate(r[1]) + (admin ? '' : ' · khách của bạn') + '</span></div>' +
     '<div class="rkpis">' + kp(newIn.length, 'Khách mới') + kp(wonIn.length, 'Đã chốt') +
     kp(newIn.length ? Math.round(newWon / newIn.length * 100) + '%' : '–', 'Tỉ lệ chốt khách mới') +
@@ -1228,7 +1243,7 @@ function rptData(list, r, newIn, showStaff) {
   if (showStaff) {
     var t = todayStr(), rows = {};
     var row = function (e) { e = String(e || '').toLowerCase(); return rows[e] = rows[e] || { email: e, name: e ? staffName(e) : 'Chưa giao', own: 0, care: 0, news: 0, wons: 0, late: 0 }; };
-    S.users.forEach(function (u) { row(u.email); });
+    staffUsers().forEach(function (u) { row(u.email); });
     list.forEach(function (c) {
       var x = row(c.NhanVienPhuTrach); x.own++;
       if (inR(c.NgayTao, r)) x.news++;
@@ -1629,7 +1644,7 @@ function renderToday() {
    MÀN HÌNH: DANH SÁCH KHÁCH HÀNG
    ============================================================ */
 function renderList() {
-  var f = S.filter, admin = S.user.role === 'admin';
+  var f = S.filter, admin = seesAll();
   $('view').innerHTML =
     '<div class="filters">' +
     '<input type="search" id="fQ" placeholder="🔍 Tìm tên, SĐT, địa chỉ, mã KH..." value="' + esc(f.q) + '">' +
@@ -1637,7 +1652,7 @@ function renderList() {
     '<select id="fStage">' + optionsKV([['', 'Mọi giai đoạn'], ['@care', 'Đang chăm sóc (tất cả)'], ['@won', 'Đã chốt (tất cả)']].concat((S.cfg.GiaiDoan || []).map(function (x) { return [x, x]; })), f.stage) + '</select>' +
     '<select id="fType">' + options(S.cfg.LoaiKH, f.type, 'Mọi loại khách') + '</select>' +
     '<select id="fSched">' + optionsKV([['', 'Mọi lịch hẹn'], ['late', 'Quá hạn'], ['today', 'Hôm nay'], ['week', '7 ngày tới'], ['none', 'Chưa đặt lịch'], ['noloc', 'Chưa có vị trí']], f.sched) + '</select>' +
-    (admin ? '<select id="fStaff">' + optionsKV([['', 'Mọi nhân viên']].concat(S.users.map(function (u) { return [u.email, u.name]; })), f.staff) + '</select>' : '<span></span>') +
+    (admin ? '<select id="fStaff">' + optionsKV([['', 'Mọi nhân viên']].concat(staffUsers().map(function (u) { return [u.email, u.name]; })), f.staff) + '</select>' : '<span></span>') +
     '</div><div class="muted small" id="fCount" style="margin-top:6px"></div></div>' +
     '<div id="listBox"></div>';
   ['fQ', 'fStage', 'fType', 'fSched', 'fStaff'].forEach(function (id) {
@@ -1990,6 +2005,7 @@ function renderDetail() {
     '<button class="btn" data-act="edit"><span class="ic">✏️</span>Sửa</button></div>' +
     (hasLoc(c) ? '<div class="loc-edit"><a href="#" data-act="locPick">📍 Sửa vị trí</a></div>' : '') + '</div>' +
     (c._pending ? '<div class="saving-note">⏳ Đang lưu lên máy chủ… bạn cứ tiếp tục sửa và ghi chép, app sẽ tự gửi theo.</div>' : '') +
+    (isTech() ? '<div class="tech-note">👷 Vai trò Kỹ thuật: xem thông tin và thêm ảnh / video / PDF cho khách này.</div>' : '') +
     '<div class="row act2" style="gap:8px;margin:0 0 10px"><button class="btn primary block" data-act="logForm">📝 Ghi chăm sóc</button>' +
     '<button class="btn block stage-btn" data-act="stageForm">🔀 Chuyển giai đoạn</button></div>' +
     '<div class="card"><div class="kv">' + kv + '</div></div>' +
@@ -2073,13 +2089,13 @@ function filesHtml(c) {
   var by = function (k) { return st.list.filter(function (f) { return f.Loai === k; }); };
   var imgs = by('img'), vids = by('video'), pdfs = by('pdf');
   var tile = function (f, kind) {
-    var id = esc(f.MaTep), vid = kind === 'video';
+    var id = esc(f.MaTep), vid = kind === 'video', ed = canEditFile(f);
     return '<div class="ft' + (vid ? ' vid' : '') + '">' +
       (f.thumb ? '<img src="' + f.thumb + '" alt="" data-act="viewFile" data-id="' + id + '">' : '<div class="up" data-act="viewFile" data-id="' + id + '">' + (vid ? '🎥' : '🖼️') + '</div>') +
       (vid && !f._up ? '<span class="play" data-act="viewFile" data-id="' + id + '">▶</span>' : '') +
       // Bấm vào dòng tên dưới ảnh để đặt / sửa tên
-      '<div class="cap"' + (f._up ? '' : ' data-act="renFile" data-id="' + id + '"') + ' title="Bấm để đặt tên">' + (f._up ? '' : '✏️ ') + esc(fileTitle(f)) + '</div>' +
-      (f._up ? '<div class="up">⏳ ' + (f._pct ? f._pct + '%' : 'Đang tải') + '</div>' :
+      '<div class="cap"' + (f._up || !ed ? '' : ' data-act="renFile" data-id="' + id + '" title="Bấm để đặt tên"') + '>' + (f._up || !ed ? '' : '✏️ ') + esc(fileTitle(f)) + '</div>' +
+      (f._up ? '<div class="up">⏳ ' + (f._pct ? f._pct + '%' : 'Đang tải') + '</div>' : !ed ? '' :
         '<div class="tb"><button title="Thay" data-act="' + (vid ? 'replVid' : 'replImg') + '" data-id="' + id + '">🔄</button><button title="Xóa" data-act="delFile" data-id="' + id + '">🗑️</button></div>') +
       '</div>';
   };
@@ -2088,11 +2104,11 @@ function filesHtml(c) {
   var vtiles = vids.map(function (f) { return tile(f, 'video'); }).join('');
   if (vids.length < FILE_MAX_VIDEO) vtiles += '<div class="ft add" data-act="addVid"><span class="ic">🎥</span>Quay / thêm video</div>';
   var pdf = pdfs.map(function (f) {
-    var id = esc(f.MaTep);
+    var id = esc(f.MaTep), ed = canEditFile(f);
     return '<div class="fpdf"><span style="font-size:24px">📄</span><div class="nm"><div>' +
       (f.TieuDe ? '<b>' + esc(f.TieuDe) + '</b> · ' + esc(f.Nhom) : '<b>' + esc(f.Nhom) + '</b> · ' + esc(f.TenFile)) + '</div>' +
       '<div class="muted">' + (f._up ? '⏳ Đang tải lên… ' + (f._pct ? f._pct + '%' : '') : fmtSize(f.KichThuoc) + ' · ' + esc(fmtDate(f.NgayTai))) + '</div></div>' +
-      (f._up ? '' : '<div class="fa"><button class="btn sm" data-act="viewFile" data-id="' + id + '">Xem / gửi</button><button class="btn sm" data-act="renFile" data-id="' + id + '" title="Đặt tên">✏️</button><button class="btn sm" data-act="replPdf" data-id="' + id + '" title="Thay file PDF này">🔄</button><button class="btn sm" data-act="delFile" data-id="' + id + '" title="Xóa">🗑️</button></div>') + '</div>';
+      (f._up ? '' : '<div class="fa"><button class="btn sm" data-act="viewFile" data-id="' + id + '">Xem / gửi</button>' + (ed ? '<button class="btn sm" data-act="renFile" data-id="' + id + '" title="Đặt tên">✏️</button><button class="btn sm" data-act="replPdf" data-id="' + id + '" title="Thay file PDF này">🔄</button><button class="btn sm" data-act="delFile" data-id="' + id + '" title="Xóa">🗑️</button>' : '') + '</div>') + '</div>';
   }).join('');
   if (pdfs.length < FILE_MAX_PDF) pdf += '<div class="fpdf add" data-act="addPdf">📄 Thêm file PDF' + (pdfs.length ? ' (còn ' + (FILE_MAX_PDF - pdfs.length) + ')' : ' (báo giá, hợp đồng…)') + ' – tối đa 20 MB/file</div>';
   // Mục nào chưa có file: chỉ hiện 1 nút nhỏ ở hàng dưới cùng (khỏi chiếm chỗ bằng khung trống)
@@ -2526,6 +2542,23 @@ function fileErr(e) {
   if (/auth\/drive|DriveApp/.test(m)) return 'Apps Script chưa được cấp quyền Google Drive. Quản trị viên mở Apps Script → chọn hàm setupFiles → bấm Chạy → Cho phép, rồi triển khai phiên bản mới.';
   return m;
 }
+// Kỹ thuật thêm xong 1 lượt file → ghi 1 dòng tóm tắt vào lịch sử khách (vd "đã thêm 3 ảnh, 1 file PDF")
+var TECH_NOTE = {};
+function techNote(ma, loai) {
+  var t = TECH_NOTE[ma] = TECH_NOTE[ma] || { img: 0, video: 0, pdf: 0, timer: null };
+  t[loai] = (t[loai] || 0) + 1;
+  clearTimeout(t.timer);
+  t.timer = setTimeout(function flush() {
+    if (filesBusy(ma)) { t.timer = setTimeout(flush, 1500); return; } // còn file đang tải: chờ xong cả lượt
+    var d = { MaKH: ma, img: t.img, video: t.video, pdf: t.pdf }; delete TECH_NOTE[ma];
+    call('noteFiles', d, { silent: true, bg: true }).then(function (res) {
+      if (!res || !res.log) return;
+      if (S.logs[ma]) S.logs[ma] = [res.log].concat(S.logs[ma]);
+      saveCache();
+      if (S.view === 'detail' && S.detail && S.detail.customer.MaKH === ma && $('modal').classList.contains('hidden')) { S.detail.logs = S.logs[ma]; renderDetail(); }
+    }, function () {});
+  }, 1500);
+}
 function sendFile(ma, tmpId, data, old) {
   return postWithProgress('uploadFile', data, function (p) { setUpPct(ma, tmpId, p); }).then(function (res) {
     var st = S.files[ma];
@@ -2540,6 +2573,7 @@ function sendFile(ma, tmpId, data, old) {
     upsertLocal(res.customer); saveCache();
     if (S.detail && S.detail.customer.MaKH === ma) S.detail.customer = res.customer;
     rerenderFiles(ma);
+    if (isTech() && !old) techNote(ma, data.Loai);
     toast(data.Loai === 'pdf' ? 'Đã tải file PDF lên' : data.Loai === 'video' ? (old ? 'Đã thay video' : 'Đã thêm video') : (old ? 'Đã thay ảnh' : 'Đã thêm ảnh'), 'ok');
   }, function (e) {
     var st = S.files[ma];
@@ -2755,7 +2789,7 @@ function renderForm() {
     inp('NgayLienHeTiep', 'Hẹn liên hệ tiếp', { type: 'date' }) + '</div>' +
     '<div id="wrapLyDo" class="' + (stage === rejectStage() ? '' : 'hidden') + '">' + sel('LyDoTuChoi', 'Lý do từ chối', S.cfg.LyDoTuChoi, '— Chọn lý do —') + '</div>' +
     (admin ? '<div><label for="f_NhanVienPhuTrach">Nhân viên phụ trách</label><select id="f_NhanVienPhuTrach">' +
-      optionsKV(S.users.map(function (u) { return [u.email, u.name + ' (' + u.email + ')']; }), String(fv('NhanVienPhuTrach') || S.user.email).toLowerCase()) + '</select></div>' : '') +
+      optionsKV(staffUsers().map(function (u) { return [u.email, u.name + ' (' + u.email + ')']; }), String(fv('NhanVienPhuTrach') || S.user.email).toLowerCase()) + '</select></div>' : '') +
     '<label for="f_GhiChu">Ghi chú</label><textarea id="f_GhiChu" placeholder="Hoàn cảnh, mối quan tâm của khách...">' + esc(fv('GhiChu')) + '</textarea></div>' +
 
     '<div class="savebar"><button class="btn" data-act="cancelForm">Hủy</button><button class="btn primary" data-act="saveForm">💾 Lưu khách hàng</button></div>';
@@ -3180,14 +3214,14 @@ function mapList() {
   });
 }
 function renderMap() {
-  var f = MAP.filter, admin = S.user.role === 'admin';
+  var f = MAP.filter, admin = seesAll();
   var legend = [['early', 'Mới / đã tư vấn'], ['', 'Đang chăm sóc'], ['ok', 'Đã chốt'], ['wait', 'Tạm hoãn']].concat(f.stage === rejectStage() ? [['bad', 'Từ chối']] : [])
     .map(function (x) { return '<span class="lg"><i class="pin ' + x[0] + '"></i>' + x[1] + '</span>'; }).join('');
   $('view').innerHTML =
     '<div class="map-bar"><div class="frow">' +
     '<select id="mStage">' + options(S.cfg.GiaiDoan, f.stage, 'Mọi giai đoạn') + '</select>' +
     '<select id="mType">' + options(S.cfg.LoaiKH, f.type, 'Mọi loại khách') + '</select>' +
-    (admin ? '<select id="mStaff">' + optionsKV([['', 'Mọi nhân viên']].concat(S.users.map(function (u) { return [u.email, u.name]; })), f.staff) + '</select>' : '') +
+    (admin ? '<select id="mStaff">' + optionsKV([['', 'Mọi nhân viên']].concat(staffUsers().map(function (u) { return [u.email, u.name]; })), f.staff) + '</select>' : '') +
     '<button class="btn sm" data-act="locateMe">📍 Vị trí của tôi</button>' +
     '</div><div class="map-info small muted" id="mapInfo"></div></div>' +
     '<div id="map" class="map"><div class="map-loading">Đang tải bản đồ…</div></div>' +
@@ -3280,7 +3314,7 @@ function popupHtml(c) {
   return '<div class="pop"><b>' + (c.LoaiKH === BIZ ? '🏭 ' : '🏠 ') + esc(custName(c)) + '</b>' +
     '<div><span class="badge ' + stageClass(c.GiaiDoan) + '">' + esc(c.GiaiDoan) + '</span></div>' +
     '<div class="muted">📞 ' + esc(c.SoDienThoai) + (c.DiaChi ? '<br>' + esc(c.DiaChi) : '') + '</div>' + due +
-    (S.user.role === 'admin' ? '<div class="muted">👤 ' + esc(staffName(c.NhanVienPhuTrach)) + '</div>' : '') +
+    (seesAll() ? '<div class="muted">👤 ' + esc(staffName(c.NhanVienPhuTrach)) + '</div>' : '') +
     '<div class="pop-act"><a class="btn sm" href="tel:' + esc(digits(c.SoDienThoai)) + '" target="_top">📞 Gọi</a>' +
     '<a class="btn sm" href="' + esc(dir) + '" target="_blank" rel="noopener">🧭 Chỉ đường</a>' +
     '<button class="btn sm primary" data-act="open" data-id="' + esc(c.MaKH) + '">Xem chi tiết</button></div></div>';
@@ -3497,9 +3531,9 @@ function openUserForm(email) {
     '<div class="hd"><h2>' + (isNew ? 'Thêm người dùng' : 'Sửa người dùng') + '</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>' +
     '<label for="u_Email">Gmail <span class="req">*</span></label><input id="u_Email" type="email" placeholder="ten@gmail.com" value="' + esc(x.Email) + '"' + (isNew ? '' : ' readonly style="background:#f3f4f6"') + '>' +
     '<label for="u_HoTen">Họ tên</label><input id="u_HoTen" value="' + esc(x.HoTen) + '">' +
-    '<div class="grid2"><div><label for="u_VaiTro">Vai trò</label><select id="u_VaiTro">' + options(['Nhân viên', 'Quản trị'], x.VaiTro) + '</select></div>' +
+    '<div class="grid2"><div><label for="u_VaiTro">Vai trò</label><select id="u_VaiTro">' + options(['Nhân viên', 'Kỹ thuật', 'Quản trị'], x.VaiTro) + '</select></div>' +
     '<div><label for="u_TrangThai">Trạng thái</label><select id="u_TrangThai">' + options(['Hoạt động', 'Khóa'], x.TrangThai) + '</select></div></div>' +
-    '<p class="small muted"><b>Nhân viên</b>: chỉ thấy và sửa khách hàng mình phụ trách.<br><b>Quản trị</b>: thấy toàn bộ khách, giao khách cho nhân viên, quản lý người dùng.</p>' +
+    '<p class="small muted"><b>Nhân viên</b>: chỉ thấy và sửa khách hàng mình phụ trách.<br><b>Kỹ thuật</b>: xem toàn bộ khách (không sửa / xóa / ghi chăm sóc), được thêm ảnh / video / PDF; không xem Báo cáo, không được giao phụ trách khách.<br><b>Quản trị</b>: thấy toàn bộ khách, giao khách cho nhân viên, quản lý người dùng.</p>' +
     '<button class="btn primary block" data-act="saveUser">💾 Lưu</button>');
 }
 function saveUser() {
@@ -3575,7 +3609,7 @@ var ACTIONS = {
   },
   moreMenu: function () {
     openModal('<div class="hd"><h2>☰ Khác</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div><div class="more-list">' +
-      '<button class="btn block" data-act="moreGo" data-tab="report">📊 Báo cáo</button>' +
+      (isTech() ? '' : '<button class="btn block" data-act="moreGo" data-tab="report">📊 Báo cáo</button>') +
       (S.user.role === 'admin' ? '<button class="btn block" data-act="moreGo" data-tab="admin">⚙️ Quản trị</button>' : '') +
       '<button class="btn block" data-act="logout">🚪 Đăng xuất</button></div>');
   },

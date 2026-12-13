@@ -90,3 +90,9 @@ App gồm 2 phần:
 ## Dung lượng Google Drive
 - Ảnh / video / PDF lưu trong Drive của tài khoản Google chạy Apps Script. Gmail miễn phí có **15 GB** dùng chung Gmail + Drive + Google Photos.
 - **Quản trị → 💾 Dung lượng Google Drive**: mức đã dùng, phần của app, 10 khách tốn dung lượng nhất. Trên **80%** app báo đỏ ở Quản trị và ở màn Hôm nay của Quản trị.
+
+## Vai trò Kỹ thuật
+- 3 vai trò: **Quản trị** · **Kỹ thuật** · **Nhân viên**. Chọn ở Quản trị → Người dùng, hoặc cột **VaiTro** trong sheet NguoiDung.
+- **Kỹ thuật**: xem toàn bộ khách (danh sách, chi tiết, lịch sử, bản đồ) nhưng **không** thêm / sửa / xóa khách, không ghi chăm sóc, không chuyển giai đoạn; **được thêm ảnh / video / PDF** cho mọi khách; chỉ đổi tên / thay / xóa file do mình tải lên; xem Thư viện; không xem Báo cáo; không được giao phụ trách khách.
+- Mỗi lượt Kỹ thuật thêm file, lịch sử khách tự có 1 dòng, ví dụ "📎 Kỹ thuật A (Kỹ thuật) đã thêm 3 ảnh".
+- Máy chủ (Code.gs) tự chặn mọi thao tác ngoài các quyền trên.
