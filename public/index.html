@@ -1055,6 +1055,7 @@ function updateBell() {
   b.title = adm ? (n ? n + ' khách đã giao chưa được tiếp nhận' : 'Không có khách nào chờ tiếp nhận') : (n ? 'Bạn có ' + n + ' khách mới được giao' : 'Không có khách mới được giao');
 }
 function render() {
+  scheduleNav();
   updateBell();
   document.querySelectorAll('.tabbar button').forEach(function (b) {
     b.classList.toggle('on', (b.dataset.tab === S.tab || (S.tab === 'new' && b.dataset.tab === 'list') || (b.id === 'tabMore' && (S.tab === 'report' || S.tab === 'admin'))) && !S.view);
@@ -3151,7 +3152,8 @@ function appDialog(o) {
       '<button class="btn ' + (o.danger ? 'danger-fill' : 'primary') + '" id="dlgOk">' + esc(o.ok || 'Đồng ý') + '</button></div>';
     var inp = $('dlgIn'); if (inp) inp.value = o.input.value || '';
     $('dlg').classList.remove('hidden');
-    DLG = { input: !!o.input, done: function (v) { if (!DLG) return; DLG = null; $('dlg').classList.add('hidden'); box.innerHTML = ''; resolve(v); } };
+    DLG = { input: !!o.input, done: function (v) { if (!DLG) return; DLG = null; $('dlg').classList.add('hidden'); box.innerHTML = ''; scheduleNav(); resolve(v); } };
+    scheduleNav();
     var ok = function () { if (DLG) DLG.done(o.input ? (inp ? inp.value : '') : true); };
     var no = function () { if (DLG) DLG.done(o.input ? null : false); };
     $('dlgOk').onclick = ok; if ($('dlgNo')) $('dlgNo').onclick = no;
@@ -3175,8 +3177,41 @@ document.addEventListener('keydown', function (e) {
 });
 function appConfirm(msg, o) { return appDialog(Object.assign({ msg: msg }, o || {})); }
 function appPrompt(title, value, o) { o = o || {}; return appDialog({ title: title, input: { value: value || '', placeholder: o.placeholder || '', max: o.max || 200 }, ok: o.ok || 'Lưu' }); }
-function openModal(html) { $('modalBody').innerHTML = html; $('modal').classList.remove('hidden'); }
-function closeModal() { S.vw = null; if (S.pk) { pkClear(); S.pk = null; } dropClear(); if (typeof recStop === 'function') recStop(); $('modal').classList.add('hidden'); $('modal').classList.remove('fullview'); $('modalBody').innerHTML = ''; }
+/* ---- Phím BACK của điện thoại (và vuốt quay lại trên iPhone): lùi từng bước trong app
+   Hộp xác nhận → cửa sổ đang mở → trang chi tiết / form → màn đầu (Hôm nay; Kỹ thuật: Khách hàng) → thoát app.
+   Cách làm: khi app không ở màn đầu, giữ sẵn 1 mục "chặn" trong lịch sử trình duyệt; bấm BACK thì
+   trình duyệt bỏ mục đó → app tự lùi 1 bước rồi đặt lại mục chặn nếu vẫn chưa về màn đầu. */
+var NAV = { armed: false, ignore: 0, timer: null };
+function navIsRoot() {
+  if (!S.user || DLG) return !S.user && !DLG;
+  if (!$('modal').classList.contains('hidden')) return false;
+  return !S.view && S.tab === homeTab();
+}
+function scheduleNav() { clearTimeout(NAV.timer); NAV.timer = setTimeout(navSync, 0); }
+function navSync() {
+  if (NAV.ignore) { NAV.timer = setTimeout(navSync, 60); return; } // đang chờ lệnh lùi của chính app
+  var root = navIsRoot();
+  if (!root && !NAV.armed) { try { history.pushState({ sl: 1 }, ''); NAV.armed = true; } catch (e) {} }
+  else if (root && NAV.armed) { NAV.armed = false; NAV.ignore++; history.back(); } // về màn đầu bằng nút trong app: bỏ mục chặn
+}
+function navBack() {
+  if (DLG) { DLG.done(DLG.input ? null : false); return; }
+  if (!$('modal').classList.contains('hidden')) {
+    if ($('modal').classList.contains('fullview')) { $('modal').classList.remove('fullview'); return; }
+    if (typeof locStop === 'function') locStop();
+    closeModal(); return;
+  }
+  if (S.view) { S.view = null; render(); return; }
+  if (S.user && S.tab !== homeTab()) setTab(homeTab());
+}
+window.addEventListener('popstate', function () {
+  if (NAV.ignore) { NAV.ignore--; return; }
+  NAV.armed = false;
+  navBack();
+  scheduleNav();
+});
+function openModal(html) { $('modalBody').innerHTML = html; $('modal').classList.remove('hidden'); scheduleNav(); }
+function closeModal() { S.vw = null; if (S.pk) { pkClear(); S.pk = null; } dropClear(); if (typeof recStop === 'function') recStop(); $('modal').classList.add('hidden'); $('modal').classList.remove('fullview'); $('modalBody').innerHTML = ''; scheduleNav(); }
 /* 2 thao tác riêng: 📝 Ghi chăm sóc (giữ nguyên giai đoạn) và 🔀 Chuyển giai đoạn (ghi chú không bắt buộc) */
 function openStageForm() { openLogForm('stage'); }
 function openLogForm(mode) {
