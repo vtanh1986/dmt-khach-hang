@@ -3812,12 +3812,12 @@ $('loginCode').addEventListener('input', function () { if (digits(this.value).le
   var cid = String((window.APP_CONFIG || {}).GOOGLE_CLIENT_ID || '').trim();
   if (cid) setupGoogle(cid);
   if (S.token) startApp();
+  else if (cid || IN_GAS) showLogin('');
+  else { $('login').classList.remove('hidden'); setLoginMsg('Đang tải...'); }
   // Cho app mở được khi mất mạng (chỉ chạy trên https, không chạy khi mở file trên máy)
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
   }
-  else if (cid || IN_GAS) showLogin('');
-  else { $('login').classList.remove('hidden'); setLoginMsg('Đang tải...'); }
   run('publicInfo').then(function (p) {
     if (p && p.googleClientId && !G.clientId) setupGoogle(p.googleClientId);
     if (!S.token && !G.clientId && $('loginMsg').textContent === 'Đang tải...') showLogin('');
