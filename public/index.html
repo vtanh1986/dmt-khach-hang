@@ -201,6 +201,12 @@
   .rec .rt.on{color:var(--red)} .rec .rt.on::before{content:'● ';}
   .ft.add{border:2px dashed #cbd5e1;background:#fff;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);font-size:13px;text-align:center;gap:2px}
   .ft.add .ic{font-size:24px}
+  .fchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+  .fchips button{padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:13px;cursor:pointer}
+  .fchips button.on{background:#fef3c7;border-color:var(--sun-d);color:#92400e;font-weight:700}
+  .fmore{margin-top:8px;width:100%;justify-content:center}
+  .ft .up.lazy{animation:thPulse 1.2s ease-in-out infinite}
+  @keyframes thPulse{50%{opacity:.45}}
   .fquick{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
   .fquick .btn{flex:1 1 150px;border-style:dashed;color:#475569;justify-content:center}
   .fdrop-hint{display:none;text-align:center;font-size:12px;color:var(--muted);margin-top:8px}
@@ -1982,6 +1988,10 @@ function saveLocation(ma, lat, lng, confirmDup) {
   });
 }
 function renderDetail() {
+  renderDetailInner();
+  if (S.detail && S.detail.customer) watchThumbs(S.detail.customer.MaKH);
+}
+function renderDetailInner() {
   var c = S.detail.customer, logsLoading = !S.detail.logs, logs = S.detail.logs || [], admin = S.user.role === 'admin';
   var keys = ['MaKH', 'LoaiKH', 'HoTen', 'TenDoanhNghiep', 'MaSoThue', 'ChucVu', 'SoDienThoai', 'Zalo', 'Email', 'DiaChi', 'TinhThanh', 'NguonKhach',
     'TienDienThang', 'SanLuongThang_kWh', 'LoaiDien', 'GioHoatDong', 'LoaiMai', 'DienTichMai_m2', 'CongSuatDuKien_kWp', 'LyDoTuChoi',
@@ -2024,9 +2034,9 @@ function renderDetail() {
 }
 
 /* ============================================================
-   ẢNH, VIDEO & PDF CỦA KHÁCH: tối đa 10 ảnh + 5 video + 3 PDF. Ảnh được nén trên máy trước khi gửi.
+   ẢNH, VIDEO & PDF CỦA KHÁCH: ảnh không giới hạn (mỗi lần thêm tối đa 20) + 5 video + 3 PDF. Ảnh được nén trên máy trước khi gửi.
    ============================================================ */
-var FILE_MAX_IMG = 10, FILE_MAX_PDF = 3, FILE_MAX_VIDEO = 5, PDF_MAX = 20 * 1024 * 1024, VIDEO_MAX = 30 * 1024 * 1024, VIDEO_MAX_SEC = 90;
+var FILE_MAX_IMG = Infinity, IMG_BATCH = 20, IMG_SHOW = 12, FILE_MAX_PDF = 3, FILE_MAX_VIDEO = 5, PDF_MAX = 20 * 1024 * 1024, VIDEO_MAX = 30 * 1024 * 1024, VIDEO_MAX_SEC = 90;
 var CHUNK = 6291456; // 6 MB (chia hết cho 3 → các đoạn base64 nối thẳng được)
 S.files = {};
 /* Kho trên máy (IndexedDB): danh sách + ảnh nhỏ của từng khách, ảnh/PDF đã mở.
@@ -2091,27 +2101,35 @@ function filesHtml(c) {
     return '<div class="card files">' + head + '</div><div class="muted small">' + (st && st.err ? '⚠️ ' + esc(st.err) + ' <a href="#" data-act="reloadFiles">Thử lại</a>' : 'Đang tải ảnh và tài liệu…') + '</div></div>';
   }
   var by = function (k) { return st.list.filter(function (f) { return f.Loai === k; }); };
-  var imgs = by('img'), vids = by('video'), pdfs = by('pdf');
+  var imgs = sortImgs(by('img')), vids = by('video'), pdfs = by('pdf');
   var tile = function (f, kind) {
     var id = esc(f.MaTep), vid = kind === 'video', ed = canEditFile(f);
     return '<div class="ft' + (vid ? ' vid' : '') + '">' +
-      (f.thumb ? '<img src="' + f.thumb + '" alt="" data-act="viewFile" data-id="' + id + '">' : '<div class="up" data-act="viewFile" data-id="' + id + '">' + (vid ? '🎥' : '🖼️') + '</div>') +
+      (f.thumb ? '<img src="' + f.thumb + '" alt="" data-act="viewFile" data-id="' + id + '">' : '<div class="up' + (f.thumbLater ? ' lazy' : '') + '" data-act="viewFile" data-id="' + id + '"' + (f.thumbLater ? ' data-th="' + id + '"' : '') + '>' + (vid ? '🎥' : '🖼️') + '</div>') +
       (vid && !f._up ? '<span class="play" data-act="viewFile" data-id="' + id + '">▶</span>' : '') +
       // Bấm vào dòng tên dưới ảnh để đặt / sửa tên
       '<div class="cap"' + (f._up || !ed ? '' : ' data-act="renFile" data-id="' + id + '" title="Bấm để đặt tên"') + '>' + (f._up || !ed ? '' : '✏️ ') + esc(fileTitle(f)) + '</div>' +
-      (f._up ? '<div class="up">⏳ ' + (f._pct ? f._pct + '%' : 'Đang tải') + '</div>' : !ed ? '' :
+      (f._up ? '<div class="up">' + (f._pct === 'wait' ? '⏸ Chờ mạng' : UPQ.active >= 3 && !f._pct ? '⏳ Xếp hàng' : '⏳ ' + (f._pct ? f._pct + '%' : 'Đang tải')) + '</div>' : !ed ? '' :
         '<div class="tb"><button title="Thay" data-act="' + (vid ? 'replVid' : 'replImg') + '" data-id="' + id + '">🔄</button><button title="Xóa" data-act="delFile" data-id="' + id + '">🗑️</button></div>') +
       '</div>';
   };
-  var tiles = imgs.map(function (f) { return tile(f, 'img'); }).join('');
-  if (imgs.length < FILE_MAX_IMG) tiles += '<div class="ft add" data-act="addImg"><span class="ic">📷</span>Thêm ảnh<br><span class="small">còn ' + (FILE_MAX_IMG - imgs.length) + '</span></div>';
+  // Lọc theo loại ảnh + hiện 12 ảnh mới nhất trước, bấm "Xem tất cả" mới hiện hết
+  var groups = {}; imgs.forEach(function (f) { if (!f._up) groups[f.Nhom || 'Khác'] = (groups[f.Nhom || 'Khác'] || 0) + 1; });
+  var gk = Object.keys(groups), grp = st.grp && groups[st.grp] ? st.grp : '';
+  var shownAll = imgs.filter(function (f) { return !grp || f._up || (f.Nhom || 'Khác') === grp; });
+  var shown = st.show ? shownAll : shownAll.slice(0, IMG_SHOW);
+  var chips = gk.length > 1 ? '<div class="fchips"><button class="' + (grp ? '' : 'on') + '" data-act="fGrp" data-g="">Tất cả (' + imgs.filter(function (f) { return !f._up; }).length + ')</button>' +
+    gk.map(function (g) { return '<button class="' + (g === grp ? 'on' : '') + '" data-act="fGrp" data-g="' + esc(g) + '">' + esc(g) + ' (' + groups[g] + ')</button>'; }).join('') + '</div>' : '';
+  var tiles = '<div class="ft add" data-act="addImg"><span class="ic">📷</span>Thêm ảnh<br><span class="small">tối đa ' + IMG_BATCH + ' / lần</span></div>' +
+    shown.map(function (f) { return tile(f, 'img'); }).join('');
+  var more = shownAll.length > IMG_SHOW ? '<button class="btn sm fmore" data-act="fShowAll">' + (st.show ? '▲ Thu gọn' : '▼ Xem tất cả ' + shownAll.length + ' ảnh') + '</button>' : '';
   var vtiles = vids.map(function (f) { return tile(f, 'video'); }).join('');
   if (vids.length < FILE_MAX_VIDEO) vtiles += '<div class="ft add" data-act="addVid"><span class="ic">🎥</span>Quay / thêm video</div>';
   var pdf = pdfs.map(function (f) {
     var id = esc(f.MaTep), ed = canEditFile(f);
     return '<div class="fpdf"><span style="font-size:24px">📄</span><div class="nm"><div>' +
       (f.TieuDe ? '<b>' + esc(f.TieuDe) + '</b> · ' + esc(f.Nhom) : '<b>' + esc(f.Nhom) + '</b> · ' + esc(f.TenFile)) + '</div>' +
-      '<div class="muted">' + (f._up ? '⏳ Đang tải lên… ' + (f._pct ? f._pct + '%' : '') : fmtSize(f.KichThuoc) + ' · ' + esc(fmtDate(f.NgayTai))) + '</div></div>' +
+      '<div class="muted">' + (f._up ? (f._pct === 'wait' ? '⏸ Chờ mạng…' : '⏳ Đang tải lên… ' + (f._pct ? f._pct + '%' : '')) : fmtSize(f.KichThuoc) + ' · ' + esc(fmtDate(f.NgayTai))) + '</div></div>' +
       (f._up ? '' : '<div class="fa"><button class="btn sm" data-act="viewFile" data-id="' + id + '">Xem / gửi</button>' + (ed ? '<button class="btn sm" data-act="renFile" data-id="' + id + '" title="Đặt tên">✏️</button><button class="btn sm" data-act="replPdf" data-id="' + id + '" title="Thay file PDF này">🔄</button><button class="btn sm" data-act="delFile" data-id="' + id + '" title="Xóa">🗑️</button>' : '') + '</div>') + '</div>';
   }).join('');
   if (pdfs.length < FILE_MAX_PDF) pdf += '<div class="fpdf add" data-act="addPdf">📄 Thêm file PDF' + (pdfs.length ? ' (còn ' + (FILE_MAX_PDF - pdfs.length) + ')' : ' (báo giá, hợp đồng…)') + ' – tối đa 20 MB/file</div>';
@@ -2119,8 +2137,8 @@ function filesHtml(c) {
   var quick = (imgs.length ? '' : '<button class="btn" data-act="addImg">📷 Thêm ảnh</button>') +
     (vids.length ? '' : '<button class="btn" data-act="addVid">🎥 Quay / thêm video</button>') +
     (pdfs.length ? '' : '<button class="btn" data-act="addPdf">📄 Thêm file PDF</button>');
-  return '<div class="card files" id="filesBox">' + head + '<span class="muted small">Ảnh ' + imgs.length + '/' + FILE_MAX_IMG + ' · Video ' + vids.length + '/' + FILE_MAX_VIDEO + ' · PDF ' + pdfs.length + '/' + FILE_MAX_PDF + '</span></div>' +
-    (imgs.length ? '<div class="fsub">Ảnh</div><div class="fgrid">' + tiles + '</div>' : '') +
+  return '<div class="card files" id="filesBox">' + head + '<span class="muted small">Ảnh ' + imgs.length + ' · Video ' + vids.length + '/' + FILE_MAX_VIDEO + ' · PDF ' + pdfs.length + '/' + FILE_MAX_PDF + '</span></div>' +
+    (imgs.length ? '<div class="fsub">Ảnh</div>' + chips + '<div class="fgrid">' + tiles + '</div>' + more : '') +
     (vids.length ? '<div class="fsub">Video <span class="muted">(tối đa 90 giây, 30 MB)</span></div><div class="fgrid">' + vtiles + '</div>' : '') +
     (pdfs.length ? '<div class="fsub">Tài liệu PDF</div>' + pdf : '') +
     (quick ? '<div class="fquick">' + quick + '</div>' : '') +
@@ -2167,13 +2185,13 @@ function dropFiles(files) {
     return '';
   };
   var st = S.files[ma], have = function (k) { return st.list.filter(function (f) { return f.Loai === k; }).length; };
-  var max = { img: FILE_MAX_IMG, video: FILE_MAX_VIDEO, pdf: FILE_MAX_PDF }, lab = { img: 'ảnh', video: 'video', pdf: 'file PDF' };
+  var max = { img: Infinity, video: FILE_MAX_VIDEO, pdf: FILE_MAX_PDF }, lab = { img: 'ảnh', video: 'video', pdf: 'file PDF' };
   var groupsOf = { img: S.cfg.NhomAnh || ['Khác'], video: S.cfg.NhomVideo || ['Khác'], pdf: S.cfg.NhomPDF || ['Khác'] };
   var pick = { img: [], video: [], pdf: [] }, skipped = 0, over = [];
   files.forEach(function (f) { var k = kindOf(f); if (k) pick[k].push(f); else skipped++; });
   ['img', 'video', 'pdf'].forEach(function (k) {
-    var left = max[k] - have(k);
-    if (pick[k].length > left) { over.push('chỉ thêm được ' + Math.max(0, left) + ' ' + lab[k] + ' nữa'); pick[k] = pick[k].slice(0, Math.max(0, left)); }
+    var left = k === 'img' ? IMG_BATCH : max[k] - have(k);
+    if (pick[k].length > left) { over.push(k === 'img' ? 'mỗi lần thêm tối đa ' + IMG_BATCH + ' ảnh' : 'chỉ thêm được ' + Math.max(0, left) + ' ' + lab[k] + ' nữa'); pick[k] = pick[k].slice(0, Math.max(0, left)); }
   });
   var kinds = ['img', 'video', 'pdf'].filter(function (k) { return pick[k].length; });
   if (!kinds.length) { toast(skipped ? 'Chỉ nhận ảnh, video và file PDF' : 'Đã đủ số file cho phép: ' + over.join(', '), 'err'); return; }
@@ -2247,7 +2265,10 @@ function loadFiles(ma) {
   var prev = S.files[ma];
   S.files[ma] = { loading: true, list: prev && prev.list, stamp: prev && prev.stamp };
   call('listFiles', { MaKH: ma }, { silent: true }).then(function (res) {
-    S.files[ma] = { list: res.files || [], stamp: res.stamp || '' };
+    // Ảnh nhỏ máy chủ chưa gửi (tải dần) nhưng máy đã có sẵn từ trước: giữ lại
+    var had = {}; ((prev && prev.list) || []).forEach(function (f) { if (f.thumb) had[f.MaTep] = f.thumb; });
+    (res.files || []).forEach(function (f) { if (!f.thumb && had[f.MaTep]) { f.thumb = had[f.MaTep]; f.thumbLater = false; } });
+    S.files[ma] = { list: res.files || [], stamp: res.stamp || '', show: prev && prev.show, grp: prev && prev.grp };
     saveFilesLocal(ma);
     rerenderFiles(ma);
   }, function (e) {
@@ -2262,6 +2283,44 @@ function rerenderFiles(ma) {
   var box = document.querySelector('.card.files');
   var c = S.customers.filter(function (x) { return x.MaKH === ma; })[0] || S.detail.customer;
   if (box) box.outerHTML = filesHtml(c);
+  watchThumbs(ma);
+}
+// Ảnh mới nhất lên đầu (ảnh đang tải lên đứng trước)
+function sortImgs(list) {
+  return list.slice().sort(function (a, b) {
+    return (b._up ? 1 : 0) - (a._up ? 1 : 0) || String(b.NgayTai || '').localeCompare(String(a.NgayTai || '')) || String(b.MaTep).localeCompare(String(a.MaTep));
+  });
+}
+/* Ảnh nhỏ tải dần: ô ảnh nào lọt vào màn hình mà chưa có ảnh nhỏ thì xin máy chủ (gom 24 ảnh / lần) */
+var TH = { obs: null, want: {}, busy: false, timer: null };
+function watchThumbs(ma) {
+  if (TH.obs) TH.obs.disconnect();
+  var els = document.querySelectorAll('#filesBox [data-th]'); if (!els.length) return;
+  var take = function (id) { TH.want[id] = ma; clearTimeout(TH.timer); TH.timer = setTimeout(pullThumbs, 120); };
+  if (!window.IntersectionObserver) { els.forEach(function (el) { take(el.dataset.th); }); return; }
+  TH.obs = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { take(e.target.dataset.th); TH.obs.unobserve(e.target); } }); }, { rootMargin: '300px' });
+  els.forEach(function (el) { TH.obs.observe(el); });
+}
+function pullThumbs() {
+  if (TH.busy) return;
+  var ids = Object.keys(TH.want); if (!ids.length) return;
+  var ma = TH.want[ids[0]];
+  ids = ids.filter(function (id) { return TH.want[id] === ma; }).slice(0, 24);
+  ids.forEach(function (id) { delete TH.want[id]; });
+  TH.busy = true;
+  call('getThumbs', { MaKH: ma, ids: ids }, { silent: true, bg: true }).then(function (res) {
+    TH.busy = false;
+    var st = S.files[ma], got = (res && res.thumbs) || {};
+    if (st && st.list) st.list.forEach(function (f) { if (got[f.MaTep] !== undefined) { if (got[f.MaTep]) f.thumb = got[f.MaTep]; f.thumbLater = false; } });
+    saveFilesLocal(ma);
+    // Chỉ thay đúng các ô vừa có ảnh (không vẽ lại cả mục → không giật)
+    ids.forEach(function (id) {
+      var el = document.querySelector('#filesBox [data-th="' + id + '"]'), t = got[id];
+      if (el && t) el.outerHTML = '<img src="' + t + '" alt="" data-act="viewFile" data-id="' + esc(id) + '">';
+      else if (el) { el.removeAttribute('data-th'); el.classList.remove('lazy'); }
+    });
+    if (Object.keys(TH.want).length) pullThumbs();
+  }, function () { TH.busy = false; });
 }
 function fileById(ma, id) { var st = S.files[ma]; return st && st.list && st.list.filter(function (f) { return f.MaTep === id; })[0]; }
 
@@ -2271,8 +2330,8 @@ function pickerModal(kind, replaceId) {
   var ma = S.detail.customer.MaKH, img = kind === 'img';
   var groups = (img ? S.cfg.NhomAnh : S.cfg.NhomPDF) || ['Khác'];
   var old = replaceId ? fileById(ma, replaceId) : null;
-  var st = S.files[ma], max = img ? FILE_MAX_IMG : FILE_MAX_PDF;
-  var left = max - st.list.filter(function (f) { return f.Loai === kind; }).length;
+  var st = S.files[ma];
+  var left = img ? IMG_BATCH : FILE_MAX_PDF - st.list.filter(function (f) { return f.Loai === kind; }).length;
   openModal('<h3 style="margin:0 0 10px">' + (img ? (old ? '🔄 Thay ảnh' : '📷 Thêm ảnh') : (old ? '🔄 Thay file PDF' : '📄 Tải file PDF')) + '</h3>' +
     '<div><label for="pk_Nhom">Loại ' + (img ? 'ảnh' : 'tài liệu') + '</label><select id="pk_Nhom">' + optionsKV(groups.map(function (g) { return [g, g]; }), old ? old.Nhom : groups[0]) + '</select></div>' +
     nameField(old) +
@@ -2282,7 +2341,7 @@ function pickerModal(kind, replaceId) {
       '<label><input type="file" id="pk_pick" accept="image/*"' + (old || left < 2 ? '' : ' multiple') + '><span class="ic">🖼️</span>Chọn ảnh có sẵn</label>'
       : '<label style="grid-column:1/-1"><input type="file" id="pk_pick" accept="application/pdf,.pdf"' + (old || left < 2 ? '' : ' multiple') + '><span class="ic">📄</span>Chọn file PDF</label>') + '</div>' +
     (img ? '' : '<div class="small muted" style="margin-top:6px">Mỗi file tối đa 20 MB.</div>') +
-    (!old ? '<div class="small muted" style="margin-top:8px" id="pkLeft">Còn thêm được ' + left + (img ? ' ảnh.' : ' file PDF.') + (img ? ' Có thể chụp / chọn nhiều lần rồi lưu một lượt.' : '') + '</div>' : '') +
+    (!old ? '<div class="small muted" style="margin-top:8px" id="pkLeft">' + (img ? 'Mỗi lần thêm tối đa ' + IMG_BATCH + ' ảnh. Có thể chụp / chọn nhiều lần rồi lưu một lượt.' : 'Còn thêm được ' + left + ' file PDF.') + '</div>' : '') +
     '<div id="pkPrev"></div>' +
     '<div class="row" style="margin-top:12px;gap:8px"><button class="btn block" data-act="closeModal">Hủy</button><button class="btn primary block" id="pkSave" data-act="pkSave" disabled>Lưu</button></div>');
   // Chọn / chụp xong chưa lưu ngay: hiện ảnh xem trước để kiểm tra, bỏ bớt, rồi mới bấm Lưu
@@ -2298,7 +2357,7 @@ function pkAdd(files) {
   if (!files.length) return;
   if (P.old) { pkClear(); files = files.slice(0, 1); }
   var room = P.room - P.files.length;
-  if (files.length > room) { toast('Chỉ thêm được ' + P.room + (P.img ? ' ảnh' : ' file PDF') + ' — đã lấy ' + Math.max(0, room) + ' file đầu', 'err'); files = files.slice(0, Math.max(0, room)); }
+  if (files.length > room) { toast((P.img ? 'Mỗi lần thêm tối đa ' + IMG_BATCH + ' ảnh' : 'Chỉ thêm được ' + P.room + ' file PDF') + ' — đã lấy ' + Math.max(0, room) + ' file đầu', 'err'); files = files.slice(0, Math.max(0, room)); }
   files.forEach(function (f) { P.files.push(f); P.urls.push(P.img ? URL.createObjectURL(f) : ''); });
   drawPk();
 }
@@ -2317,7 +2376,7 @@ function drawPk() {
   box.innerHTML = n ? '<div class="small muted" style="margin-top:10px">Kiểm tra trước khi lưu — bấm ✕ để bỏ, bấm ảnh để xem to:</div>' + prevTiles(P.files, P.urls, 'pkDel', 'pkBig') +
     (P.big >= 0 && P.urls[P.big] ? '<div class="pk-big"><img src="' + P.urls[P.big] + '" alt=""><button type="button" class="x" data-act="pkBig" data-i="-1">✕</button></div>' : '') : '';
   var b = $('pkSave'); if (b) { b.disabled = !n; b.textContent = n ? 'Lưu ' + n + (P.img ? ' ảnh' : ' file') : 'Lưu'; }
-  var l = $('pkLeft'); if (l && !P.old) l.textContent = 'Còn thêm được ' + (P.room - n) + (P.img ? ' ảnh.' : ' file PDF.');
+  var l = $('pkLeft'); if (l && !P.old) l.textContent = P.img ? 'Mỗi lần thêm tối đa ' + IMG_BATCH + ' ảnh (đã chọn ' + n + ').' : 'Còn thêm được ' + (P.room - n) + ' file PDF.';
 }
 function pkSave() {
   var P = S.pk; if (!P || !P.files.length) return;
@@ -2563,8 +2622,43 @@ function techNote(ma, loai) {
     }, function () {});
   }, 1500);
 }
+/* Hàng chờ tải lên: tối đa 3 file cùng lúc (Apps Script giới hạn số lệnh chạy song song);
+   mất mạng giữa chừng: file chưa gửi xong đứng chờ ("⏸ Chờ mạng") và tự gửi lại khi có mạng. */
+var UPQ = { active: 0, wait: [], done: {}, timer: null };
+function upRun(ma, tmpId, job) {
+  return new Promise(function (resolve, reject) {
+    var attempt = function () {
+      UPQ.active++;
+      job().then(function (r) { UPQ.active--; upNext(); resolve(r); }, function (e) {
+        UPQ.active--;
+        if (e && e.net) { // chưa có mạng: giữ lại, thử lại sau
+          setUpPct(ma, tmpId, 'wait');
+          var again = function () { window.removeEventListener('online', again); clearTimeout(t); UPQ.wait.push(attempt); upNext(); };
+          var t = setTimeout(again, 15000); window.addEventListener('online', again);
+          upNext(); return;
+        }
+        upNext(); reject(e);
+      });
+    };
+    UPQ.wait.push(attempt); upNext();
+  });
+}
+function upNext() { while (UPQ.active < 3 && UPQ.wait.length) UPQ.wait.shift()(); }
+// Gom thông báo: tải xong cả lượt mới báo 1 lần (vd "Đã thêm 12 ảnh")
+function upToast(loai, old) {
+  var k = (old ? 'r_' : '') + loai; UPQ.done[k] = (UPQ.done[k] || 0) + 1;
+  clearTimeout(UPQ.timer);
+  var flush = function () {
+    if (UPQ.active || UPQ.wait.length) { UPQ.timer = setTimeout(flush, 400); return; } // còn file đang tải: chờ xong cả lượt
+    var d = UPQ.done, lab = { img: 'ảnh', video: 'video', pdf: 'file PDF' }, parts = [];
+    ['img', 'video', 'pdf'].forEach(function (k) { if (d[k]) parts.push('thêm ' + d[k] + ' ' + lab[k]); if (d['r_' + k]) parts.push('thay ' + d['r_' + k] + ' ' + lab[k]); });
+    UPQ.done = {};
+    if (parts.length) toast('Đã ' + parts.join(', '), 'ok');
+  };
+  flush(); // file cuối của lượt: báo ngay (không để thông báo đến trễ, che mất báo lỗi khác)
+}
 function sendFile(ma, tmpId, data, old) {
-  return postWithProgress('uploadFile', data, function (p) { setUpPct(ma, tmpId, p); }).then(function (res) {
+  return upRun(ma, tmpId, function () { return postWithProgress('uploadFile', data, function (p) { setUpPct(ma, tmpId, p); }); }).then(function (res) {
     var st = S.files[ma];
     if (st && st.list) {
       st.list = st.list.filter(function (f) { return f.MaTep !== tmpId && res.removed.indexOf(f.MaTep) < 0; }).concat([res.file]);
@@ -2578,7 +2672,7 @@ function sendFile(ma, tmpId, data, old) {
     if (S.detail && S.detail.customer.MaKH === ma) S.detail.customer = res.customer;
     rerenderFiles(ma);
     if (isTech() && !old) techNote(ma, data.Loai);
-    toast(data.Loai === 'pdf' ? 'Đã tải file PDF lên' : data.Loai === 'video' ? (old ? 'Đã thay video' : 'Đã thêm video') : (old ? 'Đã thay ảnh' : 'Đã thêm ảnh'), 'ok');
+    upToast(data.Loai, !!old);
   }, function (e) {
     var st = S.files[ma];
     if (st && st.list) st.list = st.list.map(function (f) { return f.MaTep === tmpId ? old : f; }).filter(Boolean);
@@ -2648,7 +2742,12 @@ function fetchFull(f, onPct) {
   return next(0);
 }
 // Ảnh + video của khách theo đúng thứ tự trên màn hình (để xem liên tục: ‹ ›, vuốt, phím mũi tên)
-function mediaList(ma) { var st = S.files[ma]; if (!st || !st.list) return []; var l = st.list.filter(function (f) { return !f._up; }); return l.filter(function (f) { return f.Loai === 'img'; }).concat(l.filter(function (f) { return f.Loai === 'video'; })); }
+function mediaList(ma) {
+  var st = S.files[ma]; if (!st || !st.list) return [];
+  var l = st.list.filter(function (f) { return !f._up; });
+  var imgs = sortImgs(l.filter(function (f) { return f.Loai === 'img' && (!st.grp || (f.Nhom || 'Khác') === st.grp); }));
+  return imgs.concat(l.filter(function (f) { return f.Loai === 'video'; }));
+}
 function vwNav(dir) {
   var v = S.vw; if (!v || $('modal').classList.contains('hidden') || !document.querySelector('#modal .vnav')) return;
   var list = mediaList(v.ma), i = list.findIndex(function (f) { return f.MaTep === v.id; });
@@ -3599,6 +3698,8 @@ var ACTIONS = {
   replImg: function (ds) { pickerModal('img', ds.id); },
   addPdf: function () { pickerModal('pdf'); },
   addVid: function () { pickerModal('video'); },
+  fShowAll: function () { var ma = detailMa(); if (!ma) return; S.files[ma].show = !S.files[ma].show; rerenderFiles(ma); },
+  fGrp: function (ds) { var ma = detailMa(); if (!ma) return; S.files[ma].grp = ds.g; rerenderFiles(ma); },
   vwPrev: function () { vwNav(-1); },
   vwNext: function () { vwNav(1); },
   vwShare: function () { vwShare(); },

@@ -50,7 +50,7 @@ App gồm 2 phần:
 - Chỉ chia sẻ file Google Sheet gốc cho quản lý.
 
 ## Ảnh & file PDF của khách (Google Drive)
-- Mỗi khách: tối đa **10 ảnh** + **5 video** (mỗi video ≤ 90 giây, ≤ 30 MB) + **3 file PDF** (mỗi file ≤ 20 MB). Mỗi file đặt được tên / nội dung (bấm dòng tên dưới ảnh/video, hoặc nút ✏️ ở file PDF). Ảnh được nén trên điện thoại (cạnh dài 1600px) trước khi gửi.
+- Mỗi khách: **ảnh không giới hạn** (mỗi lần thêm tối đa **20 ảnh**) + **5 video** (mỗi video ≤ 90 giây, ≤ 30 MB) + **3 file PDF** (mỗi file ≤ 20 MB). Mỗi file đặt được tên / nội dung (bấm dòng tên dưới ảnh/video, hoặc nút ✏️ ở file PDF). Ảnh được nén trên điện thoại (cạnh dài 1600px) trước khi gửi.
 - File nằm trong thư mục Drive **"Solar Sông Lam – Tệp khách hàng"** của tài khoản chạy Apps Script, mỗi khách 1 thư mục con. Danh sách file ở sheet **TepDinhKem**.
 - Thay / xóa file, xóa khách → file vào **Thùng rác Google Drive**, Google tự xóa hẳn sau 30 ngày (khôi phục được trong thời gian đó).
 - Lần đầu bật tính năng: dán Code.gs mới → chọn hàm **setupFiles** → bấm **Chạy** → **Cho phép** quyền Google Drive → rồi **Triển khai → Quản lý bản triển khai → ✏️ → Phiên bản mới → Triển khai**.
@@ -96,3 +96,8 @@ App gồm 2 phần:
 - **Kỹ thuật**: xem toàn bộ khách (danh sách, chi tiết, lịch sử, bản đồ) nhưng **không** thêm / sửa / xóa khách, không ghi chăm sóc, không chuyển giai đoạn; **được thêm ảnh / video / PDF** cho mọi khách; chỉ đổi tên / thay / xóa file do mình tải lên; xem Thư viện; không xem Báo cáo; không được giao phụ trách khách.
 - Mỗi lượt Kỹ thuật thêm file, lịch sử khách tự có 1 dòng, ví dụ "📎 Kỹ thuật A (Kỹ thuật) đã thêm 3 ảnh".
 - Máy chủ (Code.gs) tự chặn mọi thao tác ngoài các quyền trên.
+
+## Khách có nhiều ảnh
+- Mở khách thấy **12 ảnh mới nhất**; bấm **"Xem tất cả N ảnh"** để hiện hết. Ảnh nhỏ tải dần khi cuộn tới và được lưu trên máy.
+- Nút lọc theo loại ảnh (Mái nhà, Hóa đơn…) hiện phía trên lưới khi khách có từ 2 loại trở lên.
+- Chọn nhiều ảnh: app gửi tối đa 3 ảnh cùng lúc, còn lại xếp hàng; mất mạng giữa chừng ảnh chờ ("⏸ Chờ mạng") và tự gửi tiếp khi có mạng (giữ app mở).

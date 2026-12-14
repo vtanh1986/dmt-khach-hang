@@ -42,7 +42,7 @@ const ROLE_ADMIN = 'Quản trị';
 const ROLE_SALE = 'Nhân viên';
 // Kỹ thuật: xem toàn bộ khách (không sửa / xóa / ghi chăm sóc), được đính kèm ảnh / video / PDF; không xem Báo cáo, không được phân phụ trách
 const ROLE_TECH = 'Kỹ thuật';
-const TECH_ACTIONS = ['bootstrap', 'getCustomer', 'listFiles', 'getFile', 'getFileChunk', 'uploadFile', 'deleteFile', 'renameFile', 'noteFiles',
+const TECH_ACTIONS = ['bootstrap', 'getCustomer', 'listFiles', 'getThumbs', 'getFile', 'getFileChunk', 'uploadFile', 'deleteFile', 'renameFile', 'noteFiles',
   'listLibrary', 'getLibChunk', 'resolveMapLink', 'logout'];
 /** Quản trị và Kỹ thuật thấy toàn bộ khách; Nhân viên chỉ thấy khách mình phụ trách */
 function seesAll_(user) { return user.role === 'admin' || user.role === 'tech'; }
@@ -477,6 +477,7 @@ function apiRun_(user, token, action, data) {
     case 'getLibChunk': return getLibChunk_(user, data.MaTL, Number(data.start) || 0, Number(data.len) || 0);
     case 'resolveMapLink': return resolveMapLink_(data.url);
     case 'noteFiles': return noteFiles_(user, data);
+    case 'getThumbs': return getThumbs_(user, data.MaKH, data.ids);
     case 'careIndex': return careIndex_(user);
     case 'driveUsage': requireAdmin_(user); return driveUsage_(true);
     case 'archiveInfo': requireAdmin_(user); return archiveInfo_();
@@ -1334,9 +1335,9 @@ function escHtml_(s) {
 
 // ============================================================
 //  ẢNH & TÀI LIỆU PDF CỦA KHÁCH (lưu trên Google Drive của chủ script)
-//  Mỗi khách: tối đa 10 ảnh + 5 video + 3 file PDF. Thay / xóa → file cũ vào Thùng rác Drive (30 ngày sau Google tự xóa hẳn).
+//  Mỗi khách: ảnh không giới hạn + tối đa 5 video + 3 file PDF. Thay / xóa → file cũ vào Thùng rác Drive (30 ngày sau Google tự xóa hẳn).
 // ============================================================
-const MAX_IMG = 10;
+const MAX_IMG = 0; // 0 = không giới hạn số ảnh / khách (mỗi lần thêm tối đa 20 ảnh — giới hạn ở app)
 const MAX_PDF = 3;
 const MAX_VIDEO = 5;
 const VIDEO_MAX_BYTES = 30 * 1024 * 1024;
@@ -1459,11 +1460,17 @@ function listFiles_(user, ma) {
   let hit = {};
   try { hit = keys.length ? cache.getAll(keys) : {}; } catch (e) { hit = {}; }
   const put = {};
+  // Chỉ đọc từ Drive ảnh nhỏ của 12 ảnh mới nhất + video; ảnh khác (chưa có sẵn) app tự xin dần khi cần (getThumbs)
+  const recentImg = {};
+  rows.filter(function (f) { return f.Loai === 'img'; }).sort(function (a, b) { return String(b.NgayTai).localeCompare(String(a.NgayTai)) || String(b.MaTep).localeCompare(String(a.MaTep)); })
+    .slice(0, LIST_THUMBS).forEach(function (f) { recentImg[f.MaTep] = 1; });
   const files = rows.map(function (f) {
     const m = fileMeta_(f);
     if (f.Loai === 'img' || f.Loai === 'video') {
-      m.thumb = hit['TH_' + f.MaTep] || thumbOf_(f);
-      if (!hit['TH_' + f.MaTep] && m.thumb && m.thumb.length < 95000) put['TH_' + f.MaTep] = m.thumb;
+      const h = hit['TH_' + f.MaTep];
+      if (h) m.thumb = h;
+      else if (f.Loai === 'video' || recentImg[f.MaTep]) { m.thumb = thumbOf_(f); if (m.thumb && m.thumb.length < 95000) put['TH_' + f.MaTep] = m.thumb; }
+      else { m.thumb = ''; m.thumbLater = true; }
     } else m.thumb = '';
     return m;
   });
@@ -1471,6 +1478,24 @@ function listFiles_(user, ma) {
   return { files: files, stamp: rec.TepCapNhat || '' };
 }
 
+const LIST_THUMBS = 12;
+/** Ảnh nhỏ của nhiều ảnh (tối đa 24 / lần) — app xin dần khi người dùng xem tới */
+function getThumbs_(user, ma, ids) {
+  checkOwn_(user, findCustomerFast_(ma));
+  const want = {}; (ids || []).slice(0, 24).forEach(function (x) { want[String(x)] = 1; });
+  const rows = filesOf_(ma).filter(function (f) { return want[f.MaTep]; });
+  const cache = CacheService.getScriptCache();
+  let hit = {};
+  try { hit = rows.length ? cache.getAll(rows.map(function (f) { return 'TH_' + f.MaTep; })) : {}; } catch (e) { hit = {}; }
+  const out = {}, put = {};
+  rows.forEach(function (f) {
+    const t = hit['TH_' + f.MaTep] || thumbOf_(f);
+    out[f.MaTep] = t || '';
+    if (!hit['TH_' + f.MaTep] && t && t.length < 95000) put['TH_' + f.MaTep] = t;
+  });
+  try { if (Object.keys(put).length) cache.putAll(put, THUMB_TTL); } catch (e) { /* bỏ qua */ }
+  return { thumbs: out };
+}
 /** Kích thước thật của dữ liệu base64 (không cần giải mã cả file) */
 function b64Size_(b64) {
   const n = b64.length, pad = b64.slice(-2) === '==' ? 2 : b64.slice(-1) === '=' ? 1 : 0;
@@ -1553,12 +1578,12 @@ function uploadFile_(user, d) {
   lock = getLock_();
   try {
     const files = filesOf_(rec0.MaKH);
-    // Thay: chỉ thay đúng file được chọn. Thêm mới: không vượt 10 ảnh / 5 video / 3 PDF.
+    // Thay: chỉ thay đúng file được chọn. Thêm mới: không vượt 5 video / 3 PDF (ảnh không giới hạn).
     removed = files.filter(function (f) { return d.replace && f.MaTep === d.replace && f.Loai === loai; });
     if (user.role === 'tech' && removed.some(function (f) { return normEmail_(f.NguoiTai) !== user.email; })) throw new Error('Kỹ thuật chỉ được thay file do mình tải lên.');
     const left = files.filter(function (f) { return removed.indexOf(f) < 0; });
     const max = FILE_RULES[loai].max;
-    if (left.filter(function (f) { return f.Loai === loai; }).length >= max) {
+    if (max && left.filter(function (f) { return f.Loai === loai; }).length >= max) {
       file.setTrashed(true); if (thumbFile) thumbFile.setTrashed(true);
       throw new Error('Mỗi khách tối đa ' + max + ' ' + FILE_RULES[loai].label + '. Hãy xóa hoặc thay file cũ.');
     }
