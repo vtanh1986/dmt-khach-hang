@@ -18,6 +18,8 @@
 <link rel="icon" href="favicon.png?v=2" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="KH Sông Lam">
 <script src="config.js"></script>
 <style>
@@ -202,6 +204,48 @@
   .ft.add{border:2px dashed #cbd5e1;background:#fff;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);font-size:13px;text-align:center;gap:2px}
   .ft.add .ic{font-size:24px}
   .purge-note{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:8px 10px;font-size:13px;margin:8px 0}
+  /* Nút chuyển chế độ (Việc cần làm / Lịch hẹn; Tháng / Tuần) */
+  .seg{display:inline-flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:2px;margin:4px 0 12px}
+  .seg button{border:0;background:transparent;padding:7px 14px;border-radius:8px;font-size:14px;font-weight:600;color:#475569;cursor:pointer}
+  .seg button.on{background:#fff;color:var(--sun-d);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .seg.sm{margin:0} .seg.sm button{padding:5px 10px;font-size:13px}
+  /* Lịch hẹn */
+  .cal-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .cal-nav{display:flex;align-items:center;gap:6px} .cal-nav .btn{min-width:36px;justify-content:center}
+  .cal-title{font-size:16px;min-width:120px;text-align:center}
+  .cal-opts{display:flex;gap:8px;align-items:center} .cal-opts select{width:auto;max-width:180px;padding:6px 8px}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 2px 0 6px;vertical-align:middle}
+  .dot.late,.cnt.late,.names i.late{background:#fee2e2;color:#b91c1c} .dot.late{background:#ef4444}
+  .dot.today,.cnt.today,.names i.today{background:#fef3c7;color:#92400e} .dot.today{background:#f59e0b}
+  .dot.next,.cnt.next,.names i.next{background:#dbeafe;color:#1e40af} .dot.next{background:#3b82f6}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px}
+  .cal-dow{text-align:center;font-size:12px;font-weight:700;color:var(--muted);padding:2px 0}
+  .cal-cell{min-height:58px;border-radius:8px;padding:4px;cursor:pointer;position:relative;border:1px solid transparent;overflow:hidden;min-width:0}
+  .cal-cell:hover{background:#f8fafc} .cal-cell.other{opacity:.4}
+  .cal-cell .n{font-size:13px;font-weight:600}
+  .cal-cell.is-today .n{background:var(--sun);color:#fff;border-radius:50%;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center}
+  .cal-cell.sel{border-color:var(--sun-d);background:#fffbeb}
+  .cal-cell .cnt{position:absolute;right:4px;top:4px;font-size:11px;font-weight:700;border-radius:999px;padding:0 6px;line-height:18px}
+  .cal-cell .names{display:none}
+  .cnt{font-size:12px;font-weight:700;border-radius:999px;padding:1px 7px}
+  @media (min-width:768px){
+    .cal-cell{min-height:92px} .cal-cell .cnt{display:none}
+    .cal-cell .names{display:flex;flex-direction:column;gap:2px;margin-top:3px}
+    .cal-cell .names i{font-style:normal;font-size:12px;border-radius:5px;padding:1px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .cal-cell .names i.more{background:none;color:var(--muted)}
+  }
+  .cal-day{margin-top:12px} .cal-day h3{font-size:15px;margin:0 0 8px;text-transform:none;letter-spacing:0;color:#111827}
+  .cal-week{display:flex;flex-direction:column;gap:8px}
+  .cal-wday{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+  .cal-wday.is-today{border-color:var(--sun-d);background:#fffbeb}
+  .cal-wday .wh{margin-bottom:6px;font-size:14px}
+  /* Cài app */
+  .inst-banner{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #fde68a;border-radius:12px;padding:8px 10px;margin:0 0 12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .inst-banner img{width:40px;height:40px;border-radius:10px}
+  .inst-banner div{flex:1;min-width:0;display:flex;flex-direction:column;font-size:14px} .inst-banner span{font-size:12px;color:var(--muted)}
+  .inst-banner .x{border:0;background:none;font-size:16px;color:var(--muted);cursor:pointer;padding:4px}
+  .inst-steps ol{padding-left:20px;line-height:1.7;margin:6px 0 12px} .inst-steps p{margin:6px 0}
+  .ios-share{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 4px}
   .fchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
   .fchips button{padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:13px;cursor:pointer}
   .fchips button.on{background:#fef3c7;border-color:var(--sun-d);color:#92400e;font-weight:700}
@@ -1641,15 +1685,135 @@ function renderToday() {
     kpi('k-bad', bad, 'Từ chối', ' data-act="stage" data-stage="' + esc(rejectStage()) + '"') + '</div>' +
     (S.user.role === 'admin' && drivePct(S.drive) >= 80 ? '<div class="drv-warn" data-act="tab" data-tab="admin" style="cursor:pointer">⚠️ Google Drive đã dùng <b>' + drivePct(S.drive) + '%</b> (' + fmtGB(S.drive.used) + ' / ' + fmtGB(S.drive.limit) + '). Đầy Drive thì không lưu được ảnh / video / PDF. Bấm để xem chi tiết.</div>' : '') +
     (bellList().length ? section(S.user.role === 'admin' ? '⏳ Khách đã giao, chưa tiếp nhận' : '🆕 Khách mới được giao cho bạn', bellList(), '').replace('<section class="sec">', '<section class="sec new-sec" id="newSec">') : '') +
+    installBanner() +
+    '<div class="seg" role="tablist"><button class="' + (S.todayMode === 'cal' ? '' : 'on') + '" data-act="todayMode" data-m="list">📋 Việc cần làm</button>' +
+    '<button class="' + (S.todayMode === 'cal' ? 'on' : '') + '" data-act="todayMode" data-m="cal">📅 Lịch hẹn</button></div>' +
+    (S.todayMode === 'cal' ? '<div id="calBox">' + calHtml() + '</div>' :
     '<div class="sections">' +
     section('🔴 Quá hạn liên hệ', overdue, 'Không có khách quá hạn 👍') +
     section('🟠 Cần liên hệ hôm nay', today, 'Hôm nay chưa có lịch hẹn') +
     section('🗓️ 7 ngày tới', upcoming, 'Chưa có lịch hẹn trong 7 ngày tới') +
-    section('⚪ Chưa đặt lịch hẹn', nosched, 'Khách nào cũng đã có lịch hẹn', 'showNoSched') + '</div>' +
+    section('⚪ Chưa đặt lịch hẹn', nosched, 'Khách nào cũng đã có lịch hẹn', 'showNoSched') + '</div>') +
     (S.customers.length === 0 && !isTech() ? '<button class="btn block" data-act="tab" data-tab="list">👥 Vào mục Khách hàng để thêm khách đầu tiên</button>' : '');
+  var cs = $('calStaff'); if (cs) cs.onchange = function () { S.cal.staff = this.value; drawCal(); };
   scrollTop();
 }
 
+/* ============================================================
+   LỊCH HẸN DẠNG TUẦN / THÁNG (trong màn Hôm nay)
+   Mỗi khách đang theo có 1 lịch hẹn (NgayLienHeTiep). Bấm ngày → xem khách của ngày đó; bấm khách → mở.
+   ============================================================ */
+S.todayMode = load('sunCRM_todayMode') === 'cal' ? 'cal' : 'list';
+S.cal = { mode: load('sunCRM_calMode') === 'week' ? 'week' : 'month', ref: '', sel: '', staff: '' };
+var DOW = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'], DOW_FULL = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
+function dParse(d) { var p = String(d).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+function dAdd(d, n) { var x = dParse(d); x.setDate(x.getDate() + n); return todayStr(x); }
+function dMonday(d) { var x = dParse(d), w = (x.getDay() + 6) % 7; x.setDate(x.getDate() - w); return todayStr(x); }
+function dDow(d) { return (dParse(d).getDay() + 6) % 7; } // 0 = Thứ Hai
+function calItems() {
+  var st = S.cal.staff, by = {};
+  S.customers.forEach(function (c) {
+    if (!c.NgayLienHeTiep || isClosed(c.GiaiDoan) || /^TMP/.test(c.MaKH)) return;
+    if (st && String(c.NhanVienPhuTrach).toLowerCase() !== st) return;
+    var d = String(c.NgayLienHeTiep).slice(0, 10);
+    (by[d] = by[d] || []).push(c);
+  });
+  return by;
+}
+function calHtml() {
+  var C = S.cal, t = todayStr();
+  if (!C.ref) C.ref = t; if (!C.sel) C.sel = t;
+  var by = calItems(), month = C.mode === 'month';
+  var r = dParse(C.ref), title, start, days;
+  if (month) {
+    var first = todayStr(new Date(r.getFullYear(), r.getMonth(), 1)), last = todayStr(new Date(r.getFullYear(), r.getMonth() + 1, 0));
+    start = dMonday(first); var end = dAdd(dMonday(last), 6);
+    days = []; for (var d = start; d <= end; d = dAdd(d, 1)) days.push(d);
+    title = 'Tháng ' + (r.getMonth() + 1) + '/' + r.getFullYear();
+  } else {
+    start = dMonday(C.ref); days = []; for (var i = 0; i < 7; i++) days.push(dAdd(start, i));
+    title = fmtDate(days[0]).slice(0, 5) + ' – ' + fmtDate(days[6]);
+  }
+  var cnt = function (list) { return (list || []).length; };
+  var inRange = days.reduce(function (a, d) { return a + cnt(by[d]); }, 0);
+  var cls = function (d) { return d < t ? 'late' : d === t ? 'today' : 'next'; };
+  var staffSel = seesAll() ? '<select id="calStaff">' + optionsKV([['', 'Mọi nhân viên']].concat(staffUsers().map(function (u) { return [u.email, u.name]; })), C.staff) + '</select>' : '';
+  var head = '<div class="cal-bar"><div class="cal-nav"><button class="btn sm" data-act="calNav" data-d="-1" title="Trước">‹</button>' +
+    '<b class="cal-title">' + esc(title) + '</b><button class="btn sm" data-act="calNav" data-d="1" title="Sau">›</button>' +
+    '<button class="btn sm" data-act="calToday">Hôm nay</button></div>' +
+    '<div class="cal-opts"><div class="seg sm"><button class="' + (month ? 'on' : '') + '" data-act="calMode" data-m="month">Tháng</button><button class="' + (month ? '' : 'on') + '" data-act="calMode" data-m="week">Tuần</button></div>' + staffSel + '</div></div>' +
+    '<div class="muted small" style="margin:-4px 0 8px">' + inRange + ' lịch hẹn trong ' + (month ? 'tháng' : 'tuần') + ' · <span class="dot late"></span> quá hạn <span class="dot today"></span> hôm nay <span class="dot next"></span> sắp tới</div>';
+  if (month) {
+    var cur = r.getMonth();
+    var grid = '<div class="cal-grid">' + DOW.map(function (w) { return '<div class="cal-dow">' + w + '</div>'; }).join('') +
+      days.map(function (d) {
+        var list = by[d] || [], other = dParse(d).getMonth() !== cur;
+        return '<div class="cal-cell' + (other ? ' other' : '') + (d === t ? ' is-today' : '') + (d === C.sel ? ' sel' : '') + '" data-act="calDay" data-d="' + d + '">' +
+          '<span class="n">' + dParse(d).getDate() + '</span>' +
+          (list.length ? '<span class="cnt ' + cls(d) + '">' + list.length + '</span>' +
+            '<div class="names">' + list.slice(0, 3).map(function (c) { return '<i class="' + cls(d) + '">' + esc(custName(c)) + '</i>'; }).join('') + (list.length > 3 ? '<i class="more">+' + (list.length - 3) + '</i>' : '') + '</div>' : '') +
+          '</div>';
+      }).join('') + '</div>';
+    var sl = by[C.sel] || [];
+    return head + grid + '<div class="cal-day"><h3>' + DOW_FULL[dDow(C.sel)] + ', ' + esc(fmtDate(C.sel)) + ' · ' + sl.length + ' lịch hẹn</h3>' +
+      (sl.length ? '<div class="cards grid">' + sl.map(custCard).join('') + '</div>' : '<div class="empty">Không có lịch hẹn ngày này.</div>') + '</div>';
+  }
+  return head + '<div class="cal-week">' + days.map(function (d) {
+    var list = by[d] || [];
+    return '<div class="cal-wday' + (d === t ? ' is-today' : '') + '"><div class="wh"><b>' + DOW_FULL[dDow(d)] + '</b> ' + esc(fmtDate(d)) +
+      (list.length ? ' <span class="cnt ' + cls(d) + '">' + list.length + '</span>' : '') + '</div>' +
+      (list.length ? '<div class="cards grid">' + list.map(custCard).join('') + '</div>' : '<div class="muted small" style="padding:4px 2px">—</div>') + '</div>';
+  }).join('') + '</div>';
+}
+function drawCal() {
+  var b = $('calBox'); if (!b) return;
+  b.innerHTML = calHtml();
+  var sel = $('calStaff'); if (sel) sel.onchange = function () { S.cal.staff = this.value; drawCal(); };
+}
+function calNav(dir) {
+  var C = S.cal, r = dParse(C.ref || todayStr());
+  if (C.mode === 'month') { r.setDate(1); r.setMonth(r.getMonth() + dir); C.ref = todayStr(r); C.sel = C.sel && C.sel.slice(0, 7) === C.ref.slice(0, 7) ? C.sel : C.ref; }
+  else { C.ref = dAdd(C.ref || todayStr(), 7 * dir); C.sel = C.ref; }
+  drawCal();
+}
+
+/* ============================================================
+   CÀI APP LÊN ĐIỆN THOẠI / MÁY TÍNH (PWA)
+   Android / máy tính (Chrome, Edge): bấm "Cài" là cài; iPhone: hướng dẫn Chia sẻ → Thêm vào MH chính.
+   ============================================================ */
+var INSTALL = { evt: null };
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); INSTALL.evt = e; if (S.user && S.tab === 'today' && !S.view) render(); });
+window.addEventListener('appinstalled', function () { INSTALL.evt = null; toast('Đã cài app lên máy 🎉', 'ok'); if (S.user && S.tab === 'today' && !S.view) render(); });
+function isStandalone() { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; }
+function isIOS() { var u = navigator.userAgent; return /iphone|ipad|ipod/i.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1); }
+function inAppBrowser() { return /Zalo|FBAN|FBAV|Instagram|Line\/|MicroMessenger/i.test(navigator.userAgent); }
+function canOfferInstall() { return !isStandalone() && (!!INSTALL.evt || isIOS() || inAppBrowser() || /Android/i.test(navigator.userAgent)); }
+function installBanner() {
+  if (!canOfferInstall()) return '';
+  var hid = Number(load('sunCRM_installHide') || 0);
+  if (hid && Date.now() - hid < 30 * 86400000) return '';
+  return '<div class="inst-banner"><img src="icon-192.png" alt=""><div><b>Cài app lên màn hình chính</b><span>Mở nhanh như ứng dụng, toàn màn hình</span></div>' +
+    '<button class="btn primary sm" data-act="install">📲 Cài</button><button class="x" data-act="installHide" title="Ẩn">✕</button></div>';
+}
+function installApp() {
+  if (isStandalone()) { toast('App đã được cài và đang mở dạng ứng dụng', 'ok'); return; }
+  if (INSTALL.evt) {
+    var e = INSTALL.evt; INSTALL.evt = null;
+    e.prompt();
+    (e.userChoice || Promise.resolve({})).then(function (r) { if (r && r.outcome === 'accepted') toast('Đang cài app…', 'ok'); render(); });
+    return;
+  }
+  var steps;
+  if (inAppBrowser()) steps = '<p>Bạn đang mở link trong <b>Zalo / Facebook</b>, ở đây không cài được app.</p><ol>' +
+    '<li>Bấm nút <b>⋯</b> (hoặc ⋮) ở góc trên</li><li>Chọn <b>"Mở bằng trình duyệt"</b> (' + (isIOS() ? 'Safari' : 'Chrome') + ')</li><li>Mở lại mục này để cài</li></ol>';
+  else if (isIOS()) steps = '<ol><li>Mở link này bằng <b>Safari</b></li><li>Bấm nút <b>Chia sẻ</b> <span class="ios-share">⬆️</span> ở thanh dưới</li>' +
+    '<li>Kéo xuống, chọn <b>"Thêm vào MH chính"</b></li><li>Bấm <b>Thêm</b> — biểu tượng "KH Sông Lam" hiện trên màn hình chính</li></ol>' +
+    '<p class="small muted">Lần đầu mở từ biểu tượng cần đăng nhập lại. Nếu nút Google không chạy, chọn <b>"Đăng nhập bằng mã gửi qua Gmail"</b>.</p>';
+  else steps = '<ol><li>Mở link này bằng <b>Chrome</b></li><li>Bấm nút <b>⋮</b> ở góc trên bên phải</li>' +
+    '<li>Chọn <b>"Cài đặt ứng dụng"</b> hoặc <b>"Thêm vào màn hình chính"</b></li><li>Bấm <b>Cài đặt</b></li></ol>';
+  openModal('<div class="hd"><h2>📲 Cài app lên điện thoại</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>' +
+    '<div class="inst-steps">' + steps + '</div><button class="btn primary block" data-act="closeModal">Đã hiểu</button>');
+}
 /* ============================================================
    MÀN HÌNH: DANH SÁCH KHÁCH HÀNG
    ============================================================ */
@@ -3812,6 +3976,13 @@ var ACTIONS = {
   dropDel: function (ds) { var D = S.drop, i = +ds.i; if (!D) return; if (D.urls[i]) URL.revokeObjectURL(D.urls[i]); D.list.splice(i, 1); D.urls.splice(i, 1); D.big = -1; drawDrop(); },
   dropBig: function (ds) { if (!S.drop) return; S.drop.big = +ds.i === S.drop.big ? -1 : +ds.i; drawDrop(); },
   listMore: function () { listMore(); },
+  todayMode: function (ds) { S.todayMode = ds.m; store('sunCRM_todayMode', ds.m); render(); if (ds.m === 'cal') drawCal(); },
+  calMode: function (ds) { S.cal.mode = ds.m; store('sunCRM_calMode', ds.m); S.cal.ref = S.cal.sel || todayStr(); drawCal(); },
+  calNav: function (ds) { calNav(+ds.d); },
+  calToday: function () { S.cal.ref = S.cal.sel = todayStr(); drawCal(); },
+  calDay: function (ds) { S.cal.sel = ds.d; drawCal(); var el = document.querySelector('.cal-day'); if (el && window.innerWidth < 1024) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  install: function () { installApp(); },
+  installHide: function () { store('sunCRM_installHide', String(Date.now())); render(); },
   libOpen: function (ds) { libOpen(ds.id); },
   libAdd: function () { libForm(null); },
   libEdit: function (ds) { libForm(libById(ds.id)); },
@@ -3825,6 +3996,7 @@ var ACTIONS = {
   moreMenu: function () {
     openModal('<div class="hd"><h2>☰ Khác</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div><div class="more-list">' +
       (isTech() ? '' : '<button class="btn block" data-act="moreGo" data-tab="report">📊 Báo cáo</button>') +
+      (isStandalone() ? '' : '<button class="btn block" data-act="install">📲 Cài app lên điện thoại</button>') +
       (S.user.role === 'admin' ? '<button class="btn block" data-act="moreGo" data-tab="admin">⚙️ Quản trị</button>' : '') +
       '<button class="btn block" data-act="logout">🚪 Đăng xuất</button></div>');
   },
