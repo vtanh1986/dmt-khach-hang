@@ -87,6 +87,15 @@ App gồm 2 phần:
 - Trên máy tính: **kéo thả** ảnh / video / PDF vào khung, hoặc **dán ảnh bằng Ctrl+V** (ảnh chụp màn hình, ảnh copy từ Zalo PC).
 - Khi xem ảnh / video: bấm **‹ ›**, phím **← →** hoặc **vuốt ngang** để sang file khác; nút **📤 Gửi cho khách** gửi thẳng qua Zalo, Messenger… (máy tính không hỗ trợ thì tải file về).
 
+## Máy ảnh trong app (điện thoại)
+- Trên điện thoại, mục "Ảnh, video & tài liệu" có nút **📷 Mở máy ảnh**: một màn hình dùng cho cả chụp ảnh và quay video (gạt **ẢNH | VIDEO** ở dưới).
+- Chụp liên tục nhiều ảnh (tối đa 20 ảnh / lượt), ảnh vừa chụp hiện ở dải nhỏ phía dưới — chạm vào để xem hoặc xóa. Video tối đa 90 giây, mỗi khách tối đa 5 video.
+- Bấm **Xong (N)** là lưu luôn: ảnh và video tự xếp vào loại **"Mái nhà / mặt bằng"** (đổi loại sau bằng nút ✏️ nếu cần).
+- Đóng (✕, Esc, nút BACK) khi còn ảnh chưa lưu thì app hỏi lại trước khi bỏ.
+- 🔄 đổi camera trước/sau; 🔦 đèn pin (chỉ hiện trên máy hỗ trợ).
+- Nếu điện thoại không cho mở máy ảnh trong app (chưa cấp quyền, mở trong Zalo/Facebook…), app hiện nút dùng máy ảnh của điện thoại như cũ.
+- Trên máy tính giữ nguyên cách cũ (chọn file, kéo thả, dán ảnh).
+
 ## Dung lượng Google Drive
 - Ảnh / video / PDF lưu trong Drive của tài khoản Google chạy Apps Script. Gmail miễn phí có **15 GB** dùng chung Gmail + Drive + Google Photos.
 - **Quản trị → 💾 Dung lượng Google Drive**: mức đã dùng, phần của app, 10 khách tốn dung lượng nhất. Trên **80%** app báo đỏ ở Quản trị và ở màn Hôm nay của Quản trị.

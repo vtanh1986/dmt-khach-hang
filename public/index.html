@@ -281,6 +281,43 @@
   .viewer.zoomed img{max-width:none;max-height:none;cursor:zoom-out}
   .zbar{display:flex;gap:6px;justify-content:center;align-items:center;margin-top:8px}
   .zbar .btn{min-width:44px} .zbar .pct{min-width:52px;text-align:center;font-weight:700;font-size:13px}
+  /* Máy ảnh trong app (điện thoại): toàn màn hình, nền đen */
+  #modal.camon{background:#000}
+  #modal.camon .sheet{max-width:none;width:100%;height:100%;max-height:100%;border-radius:0;margin:0;padding:0;background:#000;overflow:hidden}
+  .cam{position:relative;width:100%;height:100%;color:#fff;user-select:none;-webkit-user-select:none}
+  .cam video#camV{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+  .cam-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:linear-gradient(rgba(0,0,0,.55),transparent);z-index:2}
+  .cam-top .info{flex:1;text-align:center;font-size:14px;font-weight:600;text-shadow:0 1px 2px #000}
+  .cam .cb{width:42px;height:42px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:19px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+  .cam .cb.on{background:#fbbf24;color:#000}
+  .cam-rec{position:absolute;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#dc2626;color:#fff;font-weight:700;border-radius:999px;padding:4px 12px;font-size:14px;z-index:2}
+  .cam-bottom{position:absolute;left:0;right:0;bottom:0;padding:8px 12px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.7) 30%);z-index:2}
+  .cam-strip{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;min-height:62px;scrollbar-width:none}
+  .cam-strip .it{position:relative;flex:0 0 56px;height:56px;border-radius:8px;overflow:hidden;border:2px solid rgba(255,255,255,.85);background:#222}
+  .cam-strip .it img{width:100%;height:100%;object-fit:cover}
+  .cam-strip .it .v{position:absolute;left:2px;bottom:2px;font-size:10px;background:rgba(0,0,0,.6);border-radius:4px;padding:0 3px}
+  .cam-mode{display:flex;justify-content:center;gap:6px;margin:2px 0 10px}
+  .cam-mode button{border:0;background:transparent;color:rgba(255,255,255,.75);font-weight:700;font-size:14px;letter-spacing:.06em;padding:6px 12px;border-radius:999px;cursor:pointer}
+  .cam-mode button.on{background:rgba(255,255,255,.2);color:#fbbf24}
+  .cam-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+  .cam-shut{width:74px;height:74px;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:0 0 0 3px rgba(0,0,0,.3);cursor:pointer;transition:transform .08s}
+  .cam-shut:active{transform:scale(.92)}
+  .cam-shut.vid{background:#ef4444} .cam-shut.vid.rec{border-radius:18px;width:62px;height:62px;margin:6px}
+  .cam-shut:disabled{opacity:.4}
+  .cam-done{justify-self:end;border:0;border-radius:999px;background:#f59e0b;color:#fff;font-weight:800;font-size:15px;padding:12px 18px;cursor:pointer}
+  .cam-done:disabled{background:rgba(255,255,255,.25);color:rgba(255,255,255,.7)}
+  .cam-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:3;transition:opacity .12s}
+  .cam-flash.go{opacity:.7;transition:none}
+  .cam-msg{position:absolute;left:16px;right:16px;top:40%;transform:translateY(-50%);text-align:center;z-index:2;font-size:15px;line-height:1.5}
+  .cam-msg label{display:inline-flex;margin-top:12px;background:#f59e0b;color:#fff;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer}
+  .cam-msg label input{display:none}
+  .cam-prev{position:absolute;inset:0;background:#000;z-index:4;display:flex;flex-direction:column}
+  .cam-prev .pv{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+  .cam-prev .pv img,.cam-prev .pv video{max-width:100%;max-height:100%}
+  .cam-prev .bar{display:flex;gap:10px;padding:12px 12px calc(14px + env(safe-area-inset-bottom))}
+  .cam-prev .bar .btn{flex:1;justify-content:center}
+  .cam-open{margin:4px 0 8px}
+  body.camon #toast{bottom:auto;top:calc(110px + env(safe-area-inset-top))}
   #modal.fullview .sheet{max-width:none;width:100%;height:100%;max-height:100%;border-radius:0;margin:0}
   #modal.fullview .viewer{max-height:calc(100vh - 150px)} #modal.fullview .viewer img{max-height:calc(100vh - 150px)}
   .saving-note{background:var(--sun-l);color:var(--sun-d);border-radius:10px;padding:11px 14px;margin:0 0 10px;font-size:14px;font-weight:600;text-align:center}
@@ -2308,6 +2345,7 @@ function filesHtml(c) {
     (pd <= todayStr() ? '<b>tự xóa trong đêm nay</b>' : 'tự xóa vào khoảng <b>' + esc(fmtDate(pd)) + '</b>') + ' (sau ' + purgeRule().days + ' ngày ở giai đoạn này).</div>' : '';
   return '<div class="card files" id="filesBox">' + head + '<span class="muted small">Ảnh ' + imgs.length + ' · Video ' + vids.length + '/' + FILE_MAX_VIDEO + ' · PDF ' + pdfs.length + '/' + FILE_MAX_PDF + '</span></div>' +
     purgeNote +
+    (useInAppCam() ? '<button class="btn primary block cam-open" data-act="camOpen" data-m="img">📷 Mở máy ảnh — chụp ảnh / quay video</button>' : '') +
     (imgs.length ? '<div class="fsub">Ảnh</div>' + chips + '<div class="fgrid">' + tiles + '</div>' + more : '') +
     (vids.length ? '<div class="fsub">Video <span class="muted">(tối đa 90 giây, 30 MB)</span></div><div class="fgrid">' + vtiles + '</div>' : '') +
     (pdfs.length ? '<div class="fsub">Tài liệu PDF</div>' + pdf : '') +
@@ -2507,7 +2545,7 @@ function pickerModal(kind, replaceId) {
     nameField(old) +
     (old ? '<div class="small muted" style="margin-top:6px">' + (img ? 'Ảnh' : 'File PDF') + ' cũ sẽ được thay khi file mới tải lên xong (file cũ vào Thùng rác Drive, 30 ngày sau tự xóa).</div>' : '') +
     '<div class="pick">' + (img ?
-      '<label><input type="file" id="pk_cam" accept="image/*" capture="environment"><span class="ic">📷</span>Chụp ảnh</label>' +
+      (useInAppCam() && !old ? '<label data-act="camOpen" data-m="img"><span class="ic">📷</span>Chụp ảnh</label>' : '<label><input type="file" id="pk_cam" accept="image/*" capture="environment"><span class="ic">📷</span>Chụp ảnh</label>') +
       '<label><input type="file" id="pk_pick" accept="image/*"' + (old || left < 2 ? '' : ' multiple') + '><span class="ic">🖼️</span>Chọn ảnh có sẵn</label>'
       : '<label style="grid-column:1/-1"><input type="file" id="pk_pick" accept="application/pdf,.pdf"' + (old || left < 2 ? '' : ' multiple') + '><span class="ic">📄</span>Chọn file PDF</label>') + '</div>' +
     (img ? '' : '<div class="small muted" style="margin-top:6px">Mỗi file tối đa 20 MB.</div>') +
@@ -2576,7 +2614,7 @@ function videoPicker(replaceId) {
     nameField(old) +
     (old ? '<div class="small muted" style="margin-top:6px">Video cũ sẽ được thay khi video mới tải lên xong (video cũ vào Thùng rác Drive, 30 ngày sau tự xóa).</div>' : '') +
     '<div class="pick">' +
-    (canRec ? '<label data-act="recOpen" data-id="' + esc(replaceId || '') + '"><span class="ic">🎥</span>Quay ngay</label>' : '') +
+    (canRec ? (useInAppCam() && !old ? '<label data-act="camOpen" data-m="video"><span class="ic">🎥</span>Quay ngay</label>' : '<label data-act="recOpen" data-id="' + esc(replaceId || '') + '"><span class="ic">🎥</span>Quay ngay</label>') : '') +
     '<label' + (canRec ? '' : ' style="grid-column:1/-1"') + '><input type="file" id="pk_vid" accept="video/*"><span class="ic">📁</span>Chọn video có sẵn</label></div>' +
     '<div class="small muted" style="margin-top:8px">Tối đa ' + VIDEO_MAX_SEC + ' giây, 30 MB. Quay ngay trong app sẽ tự thu gọn (~10 MB/phút); video quay bằng camera điện thoại thường rất nặng.' +
     (old ? '' : ' Còn thêm được ' + left + ' video.') + '</div>' +
@@ -2717,6 +2755,190 @@ function renameFileUI(ma, id) {
     toast('Đã đặt tên', 'ok');
   }, function (e) { f.TieuDe = before; rerenderFiles(ma); saveFilesLocal(ma); toast('Chưa đổi được tên: ' + fileErr(e), 'err'); });
   });
+}
+/* ============================================================
+   MÁY ẢNH TRONG APP (chỉ điện thoại): gạt ẢNH | VIDEO, chụp liên tục nhiều ảnh, quay video,
+   bấm "Xong" là lưu luôn (loại "Mái nhà…"). Không mở được máy ảnh → dùng máy ảnh của điện thoại như cũ.
+   ============================================================ */
+var CAM = { on: false, ma: '', mode: 'img', facing: 'environment', stream: null, items: [], rec: null, chunks: [], t0: 0, timer: null, torch: false, busy: false };
+function isPhone() {
+  var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  return !!coarse && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 820;
+}
+function camSupported() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+function useInAppCam() { return isPhone() && camSupported(); }
+// Loại mặc định: mục có chữ "mái" (Mái nhà / mặt bằng); không có thì mục đầu tiên
+function camGroup(list) { list = list || ['Khác']; for (var i = 0; i < list.length; i++) if (fold(list[i]).indexOf('mai nha') >= 0 || fold(list[i]).indexOf('mai') === 0) return list[i]; return list[0]; }
+function camLeftVideo() { var st = S.files[CAM.ma]; var have = st && st.list ? st.list.filter(function (f) { return f.Loai === 'video'; }).length : 0; return FILE_MAX_VIDEO - have - CAM.items.filter(function (x) { return x.kind === 'video'; }).length; }
+function camLeftImg() { return IMG_BATCH - CAM.items.filter(function (x) { return x.kind === 'img'; }).length; }
+function camOpen(mode) {
+  if (!S.detail) return;
+  CAM.ma = S.detail.customer.MaKH; CAM.mode = mode === 'video' ? 'video' : 'img'; CAM.items = []; CAM.on = true; CAM.torch = false;
+  openModal('<div class="cam" id="camBox"><video id="camV" playsinline muted autoplay></video>' +
+    '<div class="cam-top"><button class="cb" data-act="camClose" title="Đóng">✕</button><span class="info" id="camInfo"></span>' +
+    '<button class="cb hidden" data-act="camTorch" id="camTorchBtn" title="Đèn">🔦</button><button class="cb" data-act="camFlip" title="Đổi camera">🔄</button></div>' +
+    '<div class="cam-rec hidden" id="camRec"></div><div class="cam-msg" id="camMsg">Đang mở máy ảnh…</div>' +
+    '<div class="cam-bottom"><div class="cam-strip" id="camStrip"></div>' +
+    '<div class="cam-mode"><button data-act="camMode" data-m="img">ẢNH</button><button data-act="camMode" data-m="video">VIDEO</button></div>' +
+    '<div class="cam-row"><span></span><button class="cam-shut" id="camShut" data-act="camShut" aria-label="Chụp" disabled></button>' +
+    '<button class="cam-done" id="camDone" data-act="camDone" disabled>Xong</button></div></div>' +
+    '<div class="cam-flash" id="camFlash"></div></div>');
+  $('modal').classList.add('camon'); document.body.classList.add('camon');
+  var t = $('toast'); if (t) t.classList.remove('show');
+  camUi(); camStart();
+}
+function camStart() {
+  camStopStream();
+  var v = { facingMode: { ideal: CAM.facing }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+  navigator.mediaDevices.getUserMedia({ video: v, audio: true })
+    .catch(function () { return navigator.mediaDevices.getUserMedia({ video: v, audio: false }); })
+    .then(function (stream) {
+      if (!CAM.on) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      CAM.stream = stream;
+      var el = $('camV'); el.srcObject = stream; if (el.play) el.play().catch(function () {});
+      var m = $('camMsg'); if (m) m.classList.add('hidden');
+      var tr = stream.getVideoTracks()[0], cap = tr && tr.getCapabilities ? tr.getCapabilities() : {};
+      var tb = $('camTorchBtn'); if (tb) tb.classList.toggle('hidden', !cap.torch);
+      CAM.torch = false; camUi();
+    }, function (e) {
+      // Không mở được máy ảnh trong app: cho dùng máy ảnh của điện thoại (cách cũ)
+      var m = $('camMsg'); if (!m) return;
+      m.classList.remove('hidden');
+      m.innerHTML = '⚠️ Không mở được máy ảnh trong app' + (e && e.name === 'NotAllowedError' ? ' (chưa cho phép dùng máy ảnh)' : '') + '.<br>' +
+        '<label><input type="file" id="camNative" accept="' + (CAM.mode === 'video' ? 'video/*' : 'image/*') + '" capture="environment">' + (CAM.mode === 'video' ? '🎥 Quay bằng máy ảnh điện thoại' : '📷 Chụp bằng máy ảnh điện thoại') + '</label>';
+      $('camNative').addEventListener('change', function () {
+        var f = this.files && this.files[0], ma = CAM.ma; if (!f) return;
+        CAM.items = []; closeModal();
+        if (/^video\//.test(f.type)) checkVideoFile(f).then(function (info) { uploadVideo(ma, f, f.type, camGroup(S.cfg.NhomVideo), '', null, info.thumb); }, function (er) { toast(errMsg(er), 'err'); });
+        else uploadImage(ma, f, camGroup(S.cfg.NhomAnh), null, '');
+      });
+    });
+}
+function camStopStream() {
+  try { if (CAM.rec && CAM.rec.state !== 'inactive') CAM.rec.stop(); } catch (e) {}
+  clearInterval(CAM.timer);
+  if (CAM.stream) CAM.stream.getTracks().forEach(function (t) { t.stop(); });
+  CAM.stream = null;
+}
+function camStop() { if (!CAM.on) return; CAM.on = false; camStopStream(); CAM.items.forEach(function (x) { if (x.url) URL.revokeObjectURL(x.url); }); CAM.items = []; }
+function camUi() {
+  if (!CAM.on) return;
+  var nImg = CAM.items.filter(function (x) { return x.kind === 'img'; }).length, nVid = CAM.items.length - nImg, recOn = CAM.rec && CAM.rec.state === 'recording';
+  var info = $('camInfo'); if (info) info.textContent = (nImg || nVid) ? [nImg ? nImg + ' ảnh' : '', nVid ? nVid + ' video' : ''].filter(Boolean).join(' · ') : (CAM.mode === 'img' ? 'Chụp được nhiều ảnh liên tục' : 'Tối đa ' + VIDEO_MAX_SEC + ' giây / video');
+  document.querySelectorAll('#camBox .cam-mode button').forEach(function (b) { b.classList.toggle('on', b.dataset.m === CAM.mode); b.disabled = !!recOn; });
+  var sh = $('camShut');
+  if (sh) {
+    sh.classList.toggle('vid', CAM.mode === 'video'); sh.classList.toggle('rec', !!recOn);
+    sh.disabled = !CAM.stream || CAM.busy || (!recOn && (CAM.mode === 'img' ? camLeftImg() <= 0 : camLeftVideo() <= 0));
+    sh.setAttribute('aria-label', CAM.mode === 'img' ? 'Chụp' : recOn ? 'Dừng quay' : 'Quay');
+  }
+  var d = $('camDone'); if (d) { d.disabled = !CAM.items.length || !!recOn; d.textContent = CAM.items.length ? 'Xong (' + CAM.items.length + ')' : 'Xong'; }
+  var st = $('camStrip');
+  if (st) st.innerHTML = CAM.items.map(function (x, i) {
+    return '<div class="it" data-act="camPrev" data-i="' + i + '"><img src="' + (x.kind === 'img' ? x.url : x.thumb) + '" alt="">' + (x.kind === 'video' ? '<span class="v">▶ ' + fmtSec(x.dur) + '</span>' : '') + '</div>';
+  }).join('');
+  if (st) st.scrollLeft = st.scrollWidth;
+  if (CAM.mode === 'img' && camLeftImg() <= 0) { var i2 = $('camInfo'); if (i2) i2.textContent = 'Đủ ' + IMG_BATCH + ' ảnh / lượt — bấm Xong để lưu'; }
+  if (CAM.mode === 'video' && !recOn && camLeftVideo() <= 0) { var i3 = $('camInfo'); if (i3) i3.textContent = 'Khách đã đủ ' + FILE_MAX_VIDEO + ' video'; }
+}
+function camFlash() { var f = $('camFlash'); if (!f) return; f.classList.add('go'); setTimeout(function () { f.classList.remove('go'); }, 60); }
+function camThumb(src, w, h) { var k = Math.min(1, 240 / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height); return cv.toDataURL('image/jpeg', 0.6); }
+function camShut() {
+  if (!CAM.stream || CAM.busy) return;
+  if (CAM.mode === 'img') return camPhoto();
+  if (CAM.rec && CAM.rec.state === 'recording') { CAM.rec.stop(); return; }
+  camRecord();
+}
+function camPhoto() {
+  if (camLeftImg() <= 0) return;
+  var v = $('camV'), tr = CAM.stream.getVideoTracks()[0];
+  CAM.busy = true; camUi(); camFlash();
+  var fromFrame = function () {
+    return new Promise(function (res, rej) {
+      var w = v.videoWidth, h = v.videoHeight; if (!w || !h) return rej(new Error('Máy ảnh chưa sẵn sàng'));
+      var cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(v, 0, 0, w, h);
+      cv.toBlob(function (b) { b ? res(b) : rej(new Error('Không chụp được')); }, 'image/jpeg', 0.92);
+    });
+  };
+  // Android Chrome: chụp đủ độ phân giải của camera; nơi khác: lấy khung hình đang hiển thị
+  var p = (window.ImageCapture && tr && !CAM.torch) ? new ImageCapture(tr).takePhoto().catch(fromFrame) : fromFrame();
+  p.then(function (blob) {
+    if (!CAM.on) return;
+    CAM.items.push({ kind: 'img', blob: blob, url: URL.createObjectURL(blob) });
+    CAM.busy = false; camUi();
+  }, function (e) { CAM.busy = false; camUi(); toast(errMsg(e), 'err'); });
+}
+function camRecord() {
+  if (camLeftVideo() <= 0) { toast('Khách đã đủ ' + FILE_MAX_VIDEO + ' video', 'err'); return; }
+  if (!window.MediaRecorder) { toast('Điện thoại này chưa hỗ trợ quay video trong app', 'err'); return; }
+  var mime = recMime(), opts = { videoBitsPerSecond: 1200000, audioBitsPerSecond: 64000 };
+  if (mime) opts.mimeType = mime;
+  try { CAM.rec = new MediaRecorder(CAM.stream, opts); } catch (e) { CAM.rec = new MediaRecorder(CAM.stream); }
+  CAM.chunks = [];
+  CAM.rec.ondataavailable = function (e) { if (e.data && e.data.size) CAM.chunks.push(e.data); };
+  CAM.rec.onstop = function () {
+    clearInterval(CAM.timer);
+    var r = $('camRec'); if (r) r.classList.add('hidden');
+    if (!CAM.on) return;
+    var v = $('camV'), thumb = '';
+    try { thumb = camThumb(v, v.videoWidth, v.videoHeight); } catch (e) {}
+    var type = (CAM.rec.mimeType || mime || 'video/webm').split(';')[0], blob = new Blob(CAM.chunks, { type: type }), dur = (Date.now() - CAM.t0) / 1000;
+    if (blob.size > VIDEO_MAX) toast('Video quá lớn (' + fmtSize(blob.size) + ') — đã bỏ. Hãy quay ngắn hơn.', 'err');
+    else if (blob.size) CAM.items.push({ kind: 'video', blob: blob, mime: type, thumb: thumb, dur: dur });
+    camUi();
+  };
+  CAM.rec.start(1000); CAM.t0 = Date.now();
+  var r = $('camRec'); if (r) { r.classList.remove('hidden'); r.textContent = '● 0:00 / ' + fmtSec(VIDEO_MAX_SEC); }
+  CAM.timer = setInterval(function () {
+    var t = (Date.now() - CAM.t0) / 1000, el = $('camRec');
+    if (el) el.textContent = '● ' + fmtSec(t) + ' / ' + fmtSec(VIDEO_MAX_SEC);
+    if (t >= VIDEO_MAX_SEC && CAM.rec && CAM.rec.state === 'recording') CAM.rec.stop(); // tự dừng ở 90 giây
+  }, 250);
+  camUi();
+}
+function camPrev(i) {
+  var x = CAM.items[i], box = $('camBox'); if (!x || !box) return;
+  var el = document.createElement('div'); el.className = 'cam-prev'; el.id = 'camPv';
+  var url = x.kind === 'img' ? x.url : (x.url = x.url || URL.createObjectURL(x.blob));
+  el.innerHTML = '<div class="pv">' + (x.kind === 'img' ? '<img src="' + url + '" alt="">' : '<video src="' + url + '" controls playsinline autoplay></video>') + '</div>' +
+    '<div class="bar"><button class="btn danger-fill" data-act="camDel" data-i="' + i + '">🗑️ Xóa</button><button class="btn" data-act="camPvClose">Đóng</button></div>';
+  box.appendChild(el);
+}
+function camPvClose() { var el = $('camPv'); if (el) el.remove(); }
+function camDel(i) {
+  var x = CAM.items[i]; if (!x) return;
+  if (x.url) URL.revokeObjectURL(x.url);
+  CAM.items.splice(i, 1); camPvClose(); camUi();
+}
+function camFlip() {
+  if (CAM.rec && CAM.rec.state === 'recording') return;
+  CAM.facing = CAM.facing === 'environment' ? 'user' : 'environment'; camStart();
+}
+function camTorch() {
+  var tr = CAM.stream && CAM.stream.getVideoTracks()[0]; if (!tr) return;
+  CAM.torch = !CAM.torch;
+  tr.applyConstraints({ advanced: [{ torch: CAM.torch }] }).catch(function () { CAM.torch = false; });
+  var b = $('camTorchBtn'); if (b) b.classList.toggle('on', CAM.torch);
+}
+// Xong: lưu luôn — ảnh vào loại "Mái nhà…", video vào loại "Mái nhà…" (hoặc mục đầu tiên)
+function camDone() {
+  if (!CAM.items.length) return;
+  var ma = CAM.ma, items = CAM.items.slice(), gImg = camGroup(S.cfg.NhomAnh), gVid = camGroup(S.cfg.NhomVideo);
+  CAM.items = []; // giữ file, không thu hồi khi đóng
+  closeModal();
+  items.forEach(function (x, k) {
+    if (x.kind === 'img') { uploadImage(ma, new File([x.blob], 'anh-' + (k + 1) + '.jpg', { type: 'image/jpeg' }), gImg, null, ''); setTimeout(function () { URL.revokeObjectURL(x.url); }, 60000); }
+    else uploadVideo(ma, x.blob, x.mime, gVid, '', null, x.thumb, 'video' + (/mp4/.test(x.mime) ? '.mp4' : '.webm'));
+  });
+}
+// Đóng máy ảnh: còn ảnh / video chưa lưu thì hỏi lại
+function camClose() {
+  if (!CAM.on) return closeModal();
+  if (CAM.rec && CAM.rec.state === 'recording') CAM.rec.stop();
+  if (!CAM.items.length) return closeModal();
+  var n = CAM.items.length;
+  appConfirm('Bạn có ' + n + ' ảnh / video vừa chụp chưa lưu.', { title: 'Bỏ ' + n + ' ảnh / video?', icon: '🗑️ ', ok: 'Bỏ đi', cancel: 'Ở lại', danger: true })
+    .then(function (yes) { if (yes) closeModal(); });
 }
 function loadImageFile(file) {
   return new Promise(function (resolve, reject) {
@@ -3336,6 +3558,7 @@ document.addEventListener('keydown', function (e) {
   if (e.key !== 'Escape' || DLG || $('modal').classList.contains('hidden')) return;
   e.preventDefault();
   if ($('modal').classList.contains('fullview')) { $('modal').classList.remove('fullview'); return; }
+  if (CAM.on) { if ($('camPv')) camPvClose(); else camClose(); return; }
   if (typeof locStop === 'function') locStop();
   closeModal();
 });
@@ -3362,6 +3585,7 @@ function navBack() {
   if (DLG) { DLG.done(DLG.input ? null : false); return; }
   if (!$('modal').classList.contains('hidden')) {
     if ($('modal').classList.contains('fullview')) { $('modal').classList.remove('fullview'); return; }
+    if (CAM.on) { if ($('camPv')) camPvClose(); else camClose(); return; }
     if (typeof locStop === 'function') locStop();
     closeModal(); return;
   }
@@ -3375,7 +3599,7 @@ window.addEventListener('popstate', function () {
   scheduleNav();
 });
 function openModal(html) { $('modalBody').innerHTML = html; $('modal').classList.remove('hidden'); scheduleNav(); }
-function closeModal() { S.vw = null; if (S.pk) { pkClear(); S.pk = null; } dropClear(); if (typeof recStop === 'function') recStop(); $('modal').classList.add('hidden'); $('modal').classList.remove('fullview'); $('modalBody').innerHTML = ''; scheduleNav(); }
+function closeModal() { S.vw = null; if (S.pk) { pkClear(); S.pk = null; } dropClear(); if (typeof recStop === 'function') recStop(); if (typeof camStop === 'function') camStop(); $('modal').classList.add('hidden'); $('modal').classList.remove('fullview'); $('modal').classList.remove('camon'); document.body.classList.remove('camon'); $('modalBody').innerHTML = ''; scheduleNav(); }
 /* 2 thao tác riêng: 📝 Ghi chăm sóc (giữ nguyên giai đoạn) và 🔀 Chuyển giai đoạn (ghi chú không bắt buộc) */
 function openStageForm() { openLogForm('stage'); }
 function openLogForm(mode) {
@@ -3964,6 +4188,16 @@ var ACTIONS = {
   replImg: function (ds) { pickerModal('img', ds.id); },
   addPdf: function () { pickerModal('pdf'); },
   addVid: function () { pickerModal('video'); },
+  camOpen: function (ds) { closeModal(); camOpen(ds.m || 'img'); },
+  camMode: function (ds) { if (CAM.rec && CAM.rec.state === 'recording') return; CAM.mode = ds.m; camUi(); },
+  camShut: function () { camShut(); },
+  camDone: function () { camDone(); },
+  camClose: function () { camClose(); },
+  camFlip: function () { camFlip(); },
+  camTorch: function () { camTorch(); },
+  camPrev: function (ds) { camPrev(+ds.i); },
+  camPvClose: function () { camPvClose(); },
+  camDel: function (ds) { camDel(+ds.i); },
   fShowAll: function () { var ma = detailMa(); if (!ma) return; S.files[ma].show = !S.files[ma].show; rerenderFiles(ma); },
   fGrp: function (ds) { var ma = detailMa(); if (!ma) return; S.files[ma].grp = ds.g; rerenderFiles(ma); },
   vwPrev: function () { vwNav(-1); },
