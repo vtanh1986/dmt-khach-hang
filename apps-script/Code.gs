@@ -79,7 +79,9 @@ const DEFAULT_CONFIG = [
   ['DanhMucThuVien', 'Đào tạo sản phẩm;Kỹ thuật & lắp đặt;Bảng giá & chính sách;Kịch bản tư vấn;Công trình tiêu biểu;Hồ sơ năng lực;Khác', 'Danh mục của mục Thư viện'],
   ['NhomVideo', 'Hiện trạng công trình;Mái nhà / mặt bằng;Lắp đặt;Nghiệm thu / bàn giao;Khác', 'Loại video của khách hàng'],
   ['LuuTruGiaiDoan', 'Tạm hoãn;Từ chối', 'Lưu trữ dữ liệu cũ: chỉ khách ở các giai đoạn này (cách nhau bằng ;). Muốn lưu trữ cả khách đã xong thì thêm ;Đã bàn giao'],
-  ['LuuTruSauThang', '12', 'Lưu trữ dữ liệu cũ: khách không có cập nhật nào trong số tháng này']
+  ['LuuTruSauThang', '12', 'Lưu trữ dữ liệu cũ: khách không có cập nhật nào trong số tháng này'],
+  ['XoaFileKhiGiaiDoan', 'Từ chối;Đã bàn giao', 'Tự xóa ảnh / video / PDF của khách ở các giai đoạn này (cách nhau bằng ;). Để trống = tắt'],
+  ['XoaFileSauNgay', '30', 'Khách ở giai đoạn trên quá số ngày này thì máy chủ tự xóa file (chạy mỗi đêm)']
 ];
 
 // Client ID Google (OAuth "Web application") dùng cho nút "Đăng nhập bằng Google".
@@ -344,7 +346,7 @@ function userInfo_(u) {
 // ============================================================
 // Các thao tác làm thay đổi dữ liệu → tăng "phiên bản dữ liệu" để máy khác biết mà cập nhật ngay.
 // FULL: thay đổi kiểu "cả bảng" (gộp khách, sửa người dùng) → máy khác tải lại toàn bộ thay vì chỉ phần thay đổi.
-const WRITE_ACTIONS = ['noteFiles', 'runArchive', 'restoreArchived', 'saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser', 'uploadFile', 'deleteFile', 'renameFile', 'saveLibItem', 'deleteLibItem'];
+const WRITE_ACTIONS = ['runPurge', 'noteFiles', 'runArchive', 'restoreArchived', 'saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser', 'uploadFile', 'deleteFile', 'renameFile', 'saveLibItem', 'deleteLibItem'];
 const FULL_ACTIONS = ['mergeCustomers', 'saveUser', 'runArchive', 'restoreArchived'];
 
 function api(token, action, data) {
@@ -479,6 +481,8 @@ function apiRun_(user, token, action, data) {
     case 'noteFiles': return noteFiles_(user, data);
     case 'getThumbs': return getThumbs_(user, data.MaKH, data.ids);
     case 'careIndex': return careIndex_(user);
+    case 'purgeInfo': requireAdmin_(user); ensurePurgeTrigger_(); return purgeInfo_();
+    case 'runPurge': requireAdmin_(user); return purgeRun_(user.email, !!data.all);
     case 'driveUsage': requireAdmin_(user); return driveUsage_(true);
     case 'archiveInfo': requireAdmin_(user); return archiveInfo_();
     case 'runArchive': requireAdmin_(user); return runArchive_(user.email);
@@ -1096,7 +1100,7 @@ function getConfig_() {
       cachePut_(CACHE_CFG, map, 300);
     } catch (e) { /* chưa setup: dùng mặc định */ }
   }
-  const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi', 'NhomAnh', 'NhomPDF', 'NhomVideo', 'DanhMucThuVien', 'LuuTruGiaiDoan'];
+  const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi', 'NhomAnh', 'NhomPDF', 'NhomVideo', 'DanhMucThuVien', 'LuuTruGiaiDoan', 'XoaFileKhiGiaiDoan'];
   const cfg = {};
   Object.keys(map).forEach(function (k) {
     cfg[k] = lists.indexOf(k) >= 0
@@ -1354,6 +1358,7 @@ const FILES_ROOT_NAME = 'Solar Sông Lam – Tệp khách hàng';
 /** Chạy 1 lần trong trình soạn Apps Script để cấp quyền Google Drive và tạo sheet/thư mục. */
 function setupFiles() {
   ensureConfigRows_();
+  ensurePurgeTrigger_();
   ensureFilesSheet_();
   ensureCols_(SHEET.CUSTOMERS);
   const root = filesRoot_();
@@ -2219,3 +2224,116 @@ function noteFiles_(user, d) {
   const log = appendLog_({ MaKH: rec.MaKH, HinhThuc: 'Hệ thống', NoiDung: '📎 ' + (u && u.HoTen || user.email) + ' (Kỹ thuật) đã thêm ' + parts.join(', '), NguoiGhi: user.email });
   return { ok: true, log: pub_(log) };
 }
+
+// ============================================================
+//  TỰ XÓA FILE CỦA KHÁCH ĐÃ XONG / TỪ CHỐI
+//  Khách ở giai đoạn trong CauHinh "XoaFileKhiGiaiDoan" (mặc định Từ chối; Đã bàn giao) quá "XoaFileSauNgay" ngày (30)
+//  → mỗi đêm máy chủ chuyển toàn bộ ảnh / video / PDF của khách vào Thùng rác Drive (tự xóa hẳn sau 30 ngày).
+//  Ngày vào giai đoạn = ghi chép gần nhất có GiaiDoanSau = giai đoạn hiện tại (mỗi lần đổi giai đoạn đều có ghi chép).
+//  Khách quay lại giai đoạn khác trước hạn thì không bị xóa. Quản trị xem trước + xóa ngay được.
+// ============================================================
+function purgeRule_() {
+  const cfg = getConfig_();
+  const raw = String(cfg.XoaFileSauNgay == null ? '' : cfg.XoaFileSauNgay).trim();
+  const days = raw === '' ? NaN : Math.max(0, Math.round(Number(raw)));
+  const stages = (cfg.XoaFileKhiGiaiDoan || []).filter(function (x) { return cfg.GiaiDoan.indexOf(x) >= 0; });
+  const d = new Date(); d.setDate(d.getDate() - (isNaN(days) ? 30 : days));
+  return { days: isNaN(days) ? 30 : days, stages: stages, cutoff: Utilities.formatDate(d, tz_(), 'yyyy-MM-dd') };
+}
+/** Danh sách khách có file thuộc diện tự xóa: {MaKH, ten, GiaiDoan, since, due, img, video, pdf, size, arch} */
+function purgeScan_(rule) {
+  const out = [];
+  if (!rule.stages.length) return out;
+  const fsh = SpreadsheetApp.getActive().getSheetByName(SHEET.FILES);
+  const files = fsh && fsh.getLastRow() > 1 ? tableOf_(fsh) : [];
+  const byMa = {}; files.forEach(function (f) { (byMa[f.MaKH] = byMa[f.MaKH] || []).push(f); });
+  const want = readCols_(SHEET.CUSTOMERS, ['MaKH', 'HoTen', 'TenDoanhNghiep', 'LoaiKH', 'GiaiDoan', 'NgayCapNhat', 'DaXoa'])
+    .filter(function (c) { return !isTrue_(c.DaXoa) && rule.stages.indexOf(c.GiaiDoan) >= 0 && byMa[c.MaKH]; });
+  if (want.length) {
+    const since = {};
+    readCols_(SHEET.LOGS, ['MaKH', 'Ngay', 'GiaiDoanSau']).forEach(function (l) {
+      if (!l.GiaiDoanSau) return;
+      const k = l.MaKH + '|' + l.GiaiDoanSau, d = String(l.Ngay).slice(0, 10);
+      if (!since[k] || d > since[k]) since[k] = d;
+    });
+    want.forEach(function (c) {
+      const fs = byMa[c.MaKH], s0 = since[c.MaKH + '|' + c.GiaiDoan] || String(c.NgayCapNhat).slice(0, 10);
+      out.push(purgeItem_(c, fs, s0, s0 <= rule.cutoff, false));
+    });
+  }
+  // Khách đã lưu trữ (đều đã lâu không cập nhật) → đủ hạn
+  const book = archiveBook_(false);
+  const af = book && book.getSheetByName(SHEET.FILES), ac = book && book.getSheetByName(SHEET.CUSTOMERS);
+  if (af && ac && af.getLastRow() > 1 && ac.getLastRow() > 1) {
+    const abyMa = {}; tableOf_(af).forEach(function (f) { (abyMa[f.MaKH] = abyMa[f.MaKH] || []).push(f); });
+    tableOf_(ac).forEach(function (c) {
+      if (abyMa[c.MaKH] && rule.stages.indexOf(c.GiaiDoan) >= 0) out.push(purgeItem_(c, abyMa[c.MaKH], String(c.NgayCapNhat).slice(0, 10), true, true));
+    });
+  }
+  return out;
+}
+function purgeItem_(c, fs, since, due, arch) {
+  const n = function (k) { return fs.filter(function (f) { return f.Loai === k; }).length; };
+  return { MaKH: c.MaKH, ten: c.LoaiKH === TYPE_BIZ && c.TenDoanhNghiep ? c.TenDoanhNghiep : (c.HoTen || c.TenDoanhNghiep), GiaiDoan: c.GiaiDoan, since: since, due: due, arch: arch,
+    img: n('img'), video: n('video'), pdf: n('pdf'), size: fs.reduce(function (a, f) { return a + (Number(f.KichThuoc) || 0); }, 0) };
+}
+function purgeSum_(list) {
+  return list.reduce(function (a, x) { a.khach++; a.img += x.img; a.video += x.video; a.pdf += x.pdf; a.size += x.size; return a; }, { khach: 0, img: 0, video: 0, pdf: 0, size: 0 });
+}
+function purgeInfo_() {
+  const rule = purgeRule_(), list = purgeScan_(rule);
+  const props = PropertiesService.getScriptProperties();
+  return { stages: rule.stages, days: rule.days, due: purgeSum_(list.filter(function (x) { return x.due; })), wait: purgeSum_(list.filter(function (x) { return !x.due; })),
+    sample: list.slice(0, 8).map(function (x) { return { ten: x.ten, MaKH: x.MaKH, GiaiDoan: x.GiaiDoan, since: x.since, due: x.due }; }),
+    last: props.getProperty('PURGE_LAST') || '' };
+}
+/** Xóa file: all = true → mọi khách thuộc diện (Quản trị bấm); false → chỉ khách đã quá hạn (chạy mỗi đêm). */
+function purgeRun_(who, all) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  const t0 = Date.now();
+  try {
+    const rule = purgeRule_();
+    const pick = purgeScan_(rule).filter(function (x) { return all || x.due; });
+    if (!pick.length) return { ok: true, khach: 0, files: 0, changed: false };
+    const ids = {}, aids = {}; pick.forEach(function (x) { (x.arch ? aids : ids)[x.MaKH] = x; });
+    const done = {}, adone = {}; let nFiles = 0, left = 0;
+    const trash = function (f) { trashDrive_(f.FileId); trashDrive_(f.ThumbId); nFiles++; };
+    // Dừng trước giới hạn 6 phút của Apps Script; phần còn lại làm ở lần chạy sau
+    const timeOk = function () { return Date.now() - t0 < 270000; };
+    const fsh = SpreadsheetApp.getActive().getSheetByName(SHEET.FILES);
+    if (fsh && Object.keys(ids).length) {
+      const rows = tableOf_(fsh);
+      rows.forEach(function (f) { if (ids[f.MaKH]) { if (timeOk()) { trash(f); f._gone = 1; done[f.MaKH] = 1; } else left++; } });
+      rewriteRows_(fsh, rows.filter(function (f) { return !f._gone; }));
+      const lab = function (x) { return [x.img ? x.img + ' ảnh' : '', x.video ? x.video + ' video' : '', x.pdf ? x.pdf + ' file PDF' : ''].filter(String).join(', '); };
+      Object.keys(done).forEach(function (ma) {
+        const x = ids[ma], rest = rows.filter(function (f) { return f.MaKH === ma && !f._gone; });
+        try { touchFileCounts_(ma, rest); } catch (e) { /* khách đã bị xóa */ }
+        appendLog_({ MaKH: ma, HinhThuc: 'Hệ thống', NguoiGhi: who,
+          NoiDung: '🗑️ Đã xóa ' + lab(x) + ' (khách ở giai đoạn ' + x.GiaiDoan + ' từ ' + x.since + (all && !x.due ? ', Quản trị xóa sớm' : '') + ')' });
+      });
+    }
+    const book = Object.keys(aids).length ? archiveBook_(false) : null;
+    const af = book && book.getSheetByName(SHEET.FILES);
+    if (af) {
+      const arows = tableOf_(af);
+      arows.forEach(function (f) { if (aids[f.MaKH]) { if (timeOk()) { trash(f); f._gone = 1; adone[f.MaKH] = 1; } else left++; } });
+      rewriteRows_(af, arows.filter(function (f) { return !f._gone; }));
+    }
+    const nK = Object.keys(done).length + Object.keys(adone).length;
+    PropertiesService.getScriptProperties().setProperty('PURGE_LAST', nowStr_() + ' · ' + nK + ' khách · ' + nFiles + ' file · ' + who);
+    if (who === 'Tự động' && nK) bumpVer_(false);
+    return { ok: true, khach: nK, files: nFiles, left: left, changed: nK > 0 };
+  } finally {
+    lock.releaseLock();
+  }
+}
+/** Lịch chạy mỗi đêm (1 giờ sáng) — tự cài khi Quản trị mở trang Quản trị / chạy setupFiles */
+function ensurePurgeTrigger_() {
+  try {
+    const has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'autoPurgeFiles'; });
+    if (!has) ScriptApp.newTrigger('autoPurgeFiles').timeBased().everyDays(1).atHour(1).create();
+  } catch (e) { /* chưa cấp quyền chạy theo lịch */ }
+}
+function autoPurgeFiles() { purgeRun_('Tự động', false); }

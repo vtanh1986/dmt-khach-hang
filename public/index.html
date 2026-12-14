@@ -201,6 +201,7 @@
   .rec .rt.on{color:var(--red)} .rec .rt.on::before{content:'● ';}
   .ft.add{border:2px dashed #cbd5e1;background:#fff;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);font-size:13px;text-align:center;gap:2px}
   .ft.add .ic{font-size:24px}
+  .purge-note{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:8px 10px;font-size:13px;margin:8px 0}
   .fchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
   .fchips button{padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:13px;cursor:pointer}
   .fchips button.on{background:#fef3c7;border-color:var(--sun-d);color:#92400e;font-weight:700}
@@ -2137,7 +2138,11 @@ function filesHtml(c) {
   var quick = (imgs.length ? '' : '<button class="btn" data-act="addImg">📷 Thêm ảnh</button>') +
     (vids.length ? '' : '<button class="btn" data-act="addVid">🎥 Quay / thêm video</button>') +
     (pdfs.length ? '' : '<button class="btn" data-act="addPdf">📄 Thêm file PDF</button>');
+  var pd = st.list.length ? purgeDate(c) : '';
+  var purgeNote = pd ? '<div class="purge-note">🗑️ Khách ở giai đoạn <b>' + esc(c.GiaiDoan) + '</b>: toàn bộ ảnh, video, PDF sẽ ' +
+    (pd <= todayStr() ? '<b>tự xóa trong đêm nay</b>' : 'tự xóa vào khoảng <b>' + esc(fmtDate(pd)) + '</b>') + ' (sau ' + purgeRule().days + ' ngày ở giai đoạn này).</div>' : '';
   return '<div class="card files" id="filesBox">' + head + '<span class="muted small">Ảnh ' + imgs.length + ' · Video ' + vids.length + '/' + FILE_MAX_VIDEO + ' · PDF ' + pdfs.length + '/' + FILE_MAX_PDF + '</span></div>' +
+    purgeNote +
     (imgs.length ? '<div class="fsub">Ảnh</div>' + chips + '<div class="fgrid">' + tiles + '</div>' + more : '') +
     (vids.length ? '<div class="fsub">Video <span class="muted">(tối đa 90 giây, 30 MB)</span></div><div class="fgrid">' + vtiles + '</div>' : '') +
     (pdfs.length ? '<div class="fsub">Tài liệu PDF</div>' + pdf : '') +
@@ -3185,6 +3190,7 @@ function openLogForm(mode) {
       '<label>Chuyển sang <span class="req">*</span></label><div class="stg-chips" id="l_Chips">' + S.cfg.GiaiDoan.map(function (g) {
         return '<button type="button" data-act="pickStage" data-v="' + esc(g) + '"' + (g === c.GiaiDoan ? ' disabled title="Giai đoạn hiện tại"' : '') + '>' + esc(g) + (g === c.GiaiDoan ? ' (hiện tại)' : '') + '</button>';
       }).join('') + '</div><input type="hidden" id="l_GiaiDoan" value="">' +
+      '<div id="l_purgeWarn" class="purge-note hidden"></div>' +
       '<div id="l_wrapLyDo" class="hidden"><label for="l_LyDo">Lý do từ chối <span class="req">*</span></label><select id="l_LyDo">' + options(S.cfg.LyDoTuChoi, c.LyDoTuChoi, '— Chọn lý do —') + '</select></div>' +
       '<label for="l_NoiDung">Ghi chú <span class="muted">(không bắt buộc)</span></label><textarea id="l_NoiDung" placeholder="vd: Khách đồng ý báo giá, hẹn ký hợp đồng thứ 2"></textarea>'
     :
@@ -3203,6 +3209,13 @@ function pickStage(v) {
   $('l_GiaiDoan').value = v;
   document.querySelectorAll('#l_Chips button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
   $('l_wrapLyDo').classList.toggle('hidden', v !== rejectStage());
+  var c = S.detail.customer, r = purgeRule(), nf = (Number(c.SoAnh) || 0) + (Number(c.SoVideo) || 0) + (Number(c.SoPDF) || 0);
+  var w = $('l_purgeWarn');
+  if (w) {
+    var on = r.stages.indexOf(v) >= 0 && nf > 0;
+    w.classList.toggle('hidden', !on);
+    if (on) w.innerHTML = '⚠️ Khách đang có <b>' + nf + ' file</b> (ảnh / video / PDF). Ở giai đoạn <b>' + esc(v) + '</b> quá ' + r.days + ' ngày, máy chủ sẽ <b>tự xóa toàn bộ</b> các file này.';
+  }
   var b = $('l_Save'); b.disabled = false; b.textContent = '🔀 Chuyển sang "' + v + '"';
 }
 function saveLog() {
@@ -3459,7 +3472,7 @@ function locateMe() {
    ============================================================ */
 function renderAdmin() {
   $('view').innerHTML = '<h2>⚙️ Quản trị người dùng</h2><div id="userBox" class="muted">Đang tải...</div>';
-  safe(call('listUsers').then(function (users) { S.allUsers = users; drawUsers(); if (S.archInfo) drawArch(); loadArchInfo(); if (S.drvInfo) drawDrive(); loadDrive(); }));
+  safe(call('listUsers').then(function (users) { S.allUsers = users; drawUsers(); if (S.archInfo) drawArch(); loadArchInfo(); if (S.drvInfo) drawDrive(); loadDrive(); if (S.purgeInfo) drawPurge(); loadPurge(); }));
 }
 function scanDup() {
   $('dupPairs').innerHTML = '<div class="muted" style="margin-top:10px">Đang kiểm tra…</div>';
@@ -3525,6 +3538,7 @@ function drawUsers() {
     'Bấm <b>Giữ khách này</b> để gộp khách còn lại vào: thông tin còn thiếu được bổ sung, toàn bộ lịch sử chăm sóc được chuyển sang.' +
     '<button class="btn block" data-act="scanDup">Kiểm tra khách nghi trùng</button><div id="dupPairs"></div></div>' +
     '<h3>💾 Dung lượng Google Drive</h3><div class="card small" id="drvBox"><div class="muted">Đang kiểm tra…</div></div>' +
+    '<h3>🗑️ Tự xóa file khách đã xong / từ chối</h3><div class="card small" id="purgeBox"><div class="muted">Đang kiểm tra…</div></div>' +
     '<h3>🗄️ Lưu trữ dữ liệu cũ</h3><div class="card small" id="archBox"><div class="muted">Đang kiểm tra…</div></div>' +
     '<h3>Danh mục</h3><div class="card small">Các danh mục (giai đoạn, nguồn khách, loại mái, lý do từ chối, tên công ty...) sửa trực tiếp trong sheet <b>CauHinh</b> của Google Sheet, các giá trị cách nhau bằng dấu <b>;</b>. Tải lại app để áp dụng.</div>';
 }
@@ -3556,6 +3570,59 @@ function drawDrive() {
           [x.img ? x.img + ' ảnh' : '', x.video ? x.video + ' video' : '', x.pdf ? x.pdf + ' PDF' : ''].filter(Boolean).join(' · ') + '</span></span><b style="white-space:nowrap">' + fmtGB(x.size) + '</b></div>';
       }).join('') : '') +
     '<div class="muted" style="margin-top:6px">Cập nhật lúc ' + esc(d.at || '') + ' · <a href="#" data-act="drvReload">Kiểm tra lại</a></div>';
+}
+/* ---- Tự xóa file của khách đã xong / từ chối (Quản trị) ---- */
+function purgeRule() {
+  var st = (S.cfg.XoaFileKhiGiaiDoan || []).filter(function (x) { return (S.cfg.GiaiDoan || []).indexOf(x) >= 0; });
+  var raw = String(S.cfg.XoaFileSauNgay == null ? '' : S.cfg.XoaFileSauNgay).trim(), d = raw === '' ? 30 : Math.max(0, Math.round(Number(raw)) || 0);
+  return { stages: st, days: d };
+}
+// Ngày khách vào giai đoạn hiện tại (ghi chép gần nhất chuyển sang giai đoạn đó) → ngày file sẽ bị xóa
+function purgeDate(c) {
+  var r = purgeRule(); if (r.stages.indexOf(c.GiaiDoan) < 0) return '';
+  var since = '';
+  (S.logs[c.MaKH] || []).forEach(function (l) { var d = String(l.Ngay).slice(0, 10); if (l.GiaiDoanSau === c.GiaiDoan && d > since) since = d; });
+  since = since || String(c.NgayCapNhat || '').slice(0, 10);
+  if (!since) return '';
+  var t = new Date(since + 'T00:00:00'); t.setDate(t.getDate() + r.days + 1); // máy chủ xóa trong đêm sau khi đủ hạn
+  return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+}
+function loadPurge() {
+  call('purgeInfo', {}, { silent: true, bg: true }).then(function (r) { S.purgeInfo = r; drawPurge(); }, function (e) {
+    var b = $('purgeBox'); if (b) b.innerHTML = errMsg(e).indexOf('Thao tác không hợp lệ') >= 0 ? 'Máy chủ chưa cập nhật Code.gs mới.' : '⚠️ ' + esc(errMsg(e));
+  });
+}
+function purgeLine(x) {
+  var p = [x.img ? x.img + ' ảnh' : '', x.video ? x.video + ' video' : '', x.pdf ? x.pdf + ' PDF' : ''].filter(Boolean).join(' · ');
+  return '<b>' + x.khach + '</b> khách' + (p ? ' · ' + p : '') + (x.size ? ' · ' + fmtGB(x.size) : '');
+}
+function drawPurge() {
+  var a = S.purgeInfo, b = $('purgeBox'); if (!a || !b) return;
+  if (!a.stages.length) { b.innerHTML = 'Đang tắt. Bật bằng dòng <b>XoaFileKhiGiaiDoan</b> trong sheet CauHinh.'; return; }
+  var all = { khach: a.due.khach + a.wait.khach, img: a.due.img + a.wait.img, video: a.due.video + a.wait.video, pdf: a.due.pdf + a.wait.pdf, size: a.due.size + a.wait.size };
+  b.innerHTML = '<p style="margin:0 0 8px">Khách ở giai đoạn <b>' + esc(a.stages.join(', ')) + '</b> quá <b>' + a.days + ' ngày</b>: mỗi đêm (1 giờ sáng) máy chủ tự xóa <b>toàn bộ ảnh, video, PDF</b> của khách. ' +
+      'File vào Thùng rác Google Drive và mất hẳn sau 30 ngày. Khách chuyển sang giai đoạn khác trước hạn thì không bị xóa.</p>' +
+    '<div class="arch-stat"><div><b>' + a.due.khach + '</b><span>khách đã quá ' + a.days + ' ngày</span></div><div><b>' + a.wait.khach + '</b><span>khách chưa đủ ' + a.days + ' ngày</span></div></div>' +
+    (all.khach ? '<div class="muted" style="margin:6px 0">Tất cả: ' + purgeLine(all) + '</div>' +
+      (a.sample.length ? '<div class="muted" style="margin:0 0 8px">Ví dụ: ' + a.sample.map(function (x) { return esc(x.ten || x.MaKH) + ' (' + esc(x.GiaiDoan) + ')'; }).join(', ') + (all.khach > a.sample.length ? '…' : '') + '</div>' : '') +
+      '<button class="btn danger-fill block" data-act="runPurge">🗑️ Xóa ngay file của ' + all.khach + ' khách</button>'
+      : '<div class="muted" style="margin:6px 0">Hiện không có khách nào cần xóa file.</div>') +
+    (a.last ? '<div class="muted" style="margin-top:8px">Lần gần nhất: ' + esc(a.last) + '</div>' : '') +
+    '<div class="muted" style="margin-top:6px">Đổi điều kiện ở sheet <b>CauHinh</b>: dòng <b>XoaFileKhiGiaiDoan</b> và <b>XoaFileSauNgay</b>.</div>';
+}
+function runPurgeUI() {
+  var a = S.purgeInfo; if (!a) return;
+  var all = { khach: a.due.khach + a.wait.khach, img: a.due.img + a.wait.img, video: a.due.video + a.wait.video, pdf: a.due.pdf + a.wait.pdf, size: a.due.size + a.wait.size };
+  appConfirm('Xóa ngay ' + [all.img ? all.img + ' ảnh' : '', all.video ? all.video + ' video' : '', all.pdf ? all.pdf + ' file PDF' : ''].filter(Boolean).join(', ') +
+    ' (' + fmtGB(all.size) + ') của ' + all.khach + ' khách ở giai đoạn ' + a.stages.join(' / ') + ', kể cả ' + a.wait.khach + ' khách chưa đủ ' + a.days + ' ngày.\n\n' +
+    'File vào Thùng rác Google Drive, sau 30 ngày mất hẳn. Lịch sử mỗi khách ghi lại việc xóa.',
+    { title: 'Xóa file của ' + all.khach + ' khách?', icon: '🗑️ ', ok: 'Xóa ngay', danger: true }).then(function (yes) {
+    if (!yes) return;
+    call('runPurge', { all: true }).then(function (r) {
+      toast('Đã xóa ' + r.files + ' file của ' + r.khach + ' khách' + (r.left ? ' — còn ' + r.left + ' file, bấm lại để xóa tiếp' : ''), 'ok');
+      S.files = {}; S.lastFull = 0; syncNow(); loadPurge(); loadDrive();
+    }, function (e) { toast('Chưa xóa được: ' + errMsg(e), 'err'); });
+  });
 }
 /* ---- Lưu trữ dữ liệu cũ (Quản trị) ---- */
 function loadArchInfo() {
@@ -3775,6 +3842,7 @@ var ACTIONS = {
   saveUser: saveUser,
   scanDup: scanDup,
   runArchive: function () { runArchiveUI(); },
+  runPurge: function () { runPurgeUI(); },
   drvReload: function () { var b = $('drvBox'); if (b) b.innerHTML = '<div class="muted">Đang kiểm tra…</div>'; loadDrive(); },
   archSearch: function () { archSearchUI(); },
   archView: function (ds) { archViewUI(ds.ma); },

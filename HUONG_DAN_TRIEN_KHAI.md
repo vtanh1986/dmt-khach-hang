@@ -101,3 +101,11 @@ App gồm 2 phần:
 - Mở khách thấy **12 ảnh mới nhất**; bấm **"Xem tất cả N ảnh"** để hiện hết. Ảnh nhỏ tải dần khi cuộn tới và được lưu trên máy.
 - Nút lọc theo loại ảnh (Mái nhà, Hóa đơn…) hiện phía trên lưới khi khách có từ 2 loại trở lên.
 - Chọn nhiều ảnh: app gửi tối đa 3 ảnh cùng lúc, còn lại xếp hàng; mất mạng giữa chừng ảnh chờ ("⏸ Chờ mạng") và tự gửi tiếp khi có mạng (giữ app mở).
+
+## Tự xóa file của khách đã xong / từ chối
+- Khách ở giai đoạn **Từ chối** hoặc **Đã bàn giao** quá **30 ngày**: mỗi đêm (1 giờ sáng) máy chủ tự chuyển **toàn bộ ảnh, video, PDF** của khách vào Thùng rác Google Drive (mất hẳn sau 30 ngày). Gồm cả khách đã lưu trữ.
+- Ngày tính từ lúc khách chuyển sang giai đoạn đó (theo lịch sử chăm sóc). Khách chuyển sang giai đoạn khác trước hạn thì không bị xóa.
+- Mỗi khách bị xóa file có 1 dòng lịch sử, vd "🗑️ Đã xóa 12 ảnh, 2 file PDF (khách ở giai đoạn Từ chối từ 2026-11-01)".
+- Trong app: mục ảnh của khách báo ngày file sẽ tự xóa; khi chuyển giai đoạn sang Từ chối / Đã bàn giao có cảnh báo số file sẽ bị xóa.
+- **Quản trị → 🗑️ Tự xóa file…**: xem số khách / file đã quá hạn và chưa đủ hạn, nút **Xóa ngay** (kể cả khách chưa đủ 30 ngày) có hộp xác nhận.
+- Đổi điều kiện ở sheet **CauHinh**: **XoaFileKhiGiaiDoan** (để trống = tắt) và **XoaFileSauNgay**. Lịch chạy mỗi đêm tự cài khi chạy setupFiles hoặc khi Quản trị mở trang Quản trị.
