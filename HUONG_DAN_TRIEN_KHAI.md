@@ -97,6 +97,12 @@ App gồm 2 phần:
 - Nếu điện thoại không cho mở máy ảnh trong app (chưa cấp quyền, mở trong Zalo/Facebook…), app hiện nút dùng máy ảnh của điện thoại như cũ.
 - Trên máy tính giữ nguyên cách cũ (chọn file, kéo thả, dán ảnh).
 
+## Mở video nhanh hơn
+- Video lớn được chia thành 3 phần tải **cùng lúc** (trước đây tải lần lượt) → lần mở đầu nhanh hơn khoảng 2–3 lần.
+- **Tải trước khi dùng Wi-Fi**: mở hồ sơ khách là app tự tải sẵn 2 video mới nhất; đang xem ảnh / video thì tải sẵn file kế tiếp → bấm xem hoặc vuốt sang là mở ngay.
+- Dùng 4G, bật "Tiết kiệm dữ liệu", hoặc trình duyệt không cho biết loại mạng (iPhone) thì **không** tải trước.
+- File đã xem / đã tải sẵn được giữ trên máy (tối đa ~200 MB), mở lại không phải tải.
+
 ## Dung lượng Google Drive
 - Ảnh / video / PDF lưu trong Drive của tài khoản Google chạy Apps Script. Gmail miễn phí có **15 GB** dùng chung Gmail + Drive + Google Photos.
 - **Quản trị → 💾 Dung lượng Google Drive**: mức đã dùng, phần của app, 10 khách tốn dung lượng nhất. Trên **80%** app báo đỏ ở Quản trị và ở màn Hôm nay của Quản trị.

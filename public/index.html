@@ -1575,11 +1575,7 @@ function libOpen(id) {
     return;
   }
   openModal(head + '<div class="empty">⏳ Đang mở… <span id="vwPctDl"></span></div>' + info + acts(null));
-  fullGet(id).then(function (d) {
-    if (d) return d;
-    return fetchFull(it, function (p) { var el = $('vwPctDl'); if (el && token === S.viewTok) el.textContent = p + '%'; })
-      .then(function (r) { fullPut(id, { mime: r.mime, data: r.data }); return r; });
-  }).then(function (d) {
+  fullLoad(it, id, function (p) { var el = $('vwPctDl'); if (el && token === S.viewTok) el.textContent = p + '%'; }).then(function (d) {
     if (token !== S.viewTok || $('modal').classList.contains('hidden')) return;
     S.libOpenData = { id: id, d: d };
     var mime = d.mime || it.MimeType, bin = atob(d.data), arr = new Uint8Array(bin.length);
@@ -1961,6 +1957,7 @@ function fieldText(k, v) {
   return v;
 }
 function openCustomer(ma) {
+  PF.tok++; PF.sched = {};
   var c = S.customers.filter(function (x) { return x.MaKH === ma; })[0];
   if (c && isNewForMe(c)) {
     // Mở xem khách mới được giao → coi như đã tiếp nhận
@@ -2234,7 +2231,7 @@ function renderDetailInner() {
     ((S.logMore || {})[c.MaKH] > logs.length ? '<div class="empty small" id="moreLogs">⏳ Đang tải thêm ' + (S.logMore[c.MaKH] - logs.length) + ' ghi chép cũ…</div>' : '') +
     (admin && !c._pending ? '<button class="btn danger block" data-act="delete">🗑️ Xóa khách hàng này</button>' : '') +
     '</div></div>';
-  ensureFiles(c);
+  ensureFiles(c); pfSchedule(c.MaKH);
 }
 
 /* ============================================================
@@ -2493,6 +2490,18 @@ function rerenderFiles(ma) {
   var c = S.customers.filter(function (x) { return x.MaKH === ma; })[0] || S.detail.customer;
   if (box) box.outerHTML = filesHtml(c);
   watchThumbs(ma);
+  pfSchedule(ma);
+}
+// Hẹn tải trước video của khách đang mở (1 lần mỗi lần mở hồ sơ), khi danh sách file đã sẵn sàng
+function pfSchedule(ma) {
+  if (PF.sched[ma]) return;
+  PF.sched[ma] = true; var tok = PF.tok;
+  setTimeout(function () {
+    if (tok !== PF.tok || S.view !== 'detail' || !S.detail || S.detail.customer.MaKH !== ma) return;
+    var st = S.files[ma];
+    if (!st || !st.list || st.loading || st.peek) { delete PF.sched[ma]; return; } // chưa có danh sách: chờ lần vẽ sau
+    prefetchCust(ma);
+  }, 1500);
 }
 // Ảnh mới nhất lên đầu (ảnh đang tải lên đứng trước)
 function sortImgs(list) {
@@ -3154,23 +3163,104 @@ document.addEventListener('mousedown', function (e) {
   var up = function () { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
   document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
 });
-/* Tải file về máy: nhỏ thì 1 lần, lớn (> 6 MB) thì từng phần 6 MB có hiện % */
+/* Tải file về máy:
+   - nhỏ (≤ 1,5 MB, vd ảnh): 1 lần gọi;
+   - lớn hơn: chia phần (bội số của 3 byte để nối base64 thẳng), tải SONG SONG 3 phần một lúc, có hiện %. */
+var DL_PAR = 3, DL_SPLIT = 1572864;
 function fetchFull(f, onPct) {
-  var total = Number(f.KichThuoc) || 0, lib = !!f.MaTL;
-  if (!lib && total <= CHUNK) return call('getFile', { MaTep: f.MaTep }, { silent: true });
-  var parts = [], mime = f.MimeType;
-  var next = function (start) {
-    if (start >= total && start > 0) return Promise.resolve({ mime: mime, data: parts.join('') });
-    var req = lib ? call('getLibChunk', { MaTL: f.MaTL, start: start, len: CHUNK }, { silent: true }) : call('getFileChunk', { MaTep: f.MaTep, start: start, len: CHUNK }, { silent: true });
-    return req.then(function (r) {
-      if (!total) total = r.total || 0;
-      if (!r.data) throw new Error('Thiếu dữ liệu file');
-      parts.push(r.data); mime = r.mime || mime;
-      onPct && onPct(Math.min(99, Math.round((start + CHUNK) / total * 100)));
-      return next(start + CHUNK);
-    });
+  var total = Number(f.KichThuoc) || 0, lib = !!f.MaTL, mime = f.MimeType;
+  if (!lib && total && total <= DL_SPLIT) return call('getFile', { MaTep: f.MaTep }, { silent: true });
+  var get = function (start, len) {
+    return lib ? call('getLibChunk', { MaTL: f.MaTL, start: start, len: len }, { silent: true }) : call('getFileChunk', { MaTep: f.MaTep, start: start, len: len }, { silent: true });
   };
-  return next(0);
+  if (!total) { // chưa biết kích thước: tải lần lượt như cũ
+    var seq = [];
+    var next = function (start) {
+      return get(start, CHUNK).then(function (r) {
+        if (!r.data) throw new Error('Thiếu dữ liệu file');
+        seq.push(r.data); mime = r.mime || mime; total = r.total || 0;
+        onPct && total && onPct(Math.min(99, Math.round((start + CHUNK) / total * 100)));
+        return start + CHUNK < total ? next(start + CHUNK) : { mime: mime, data: seq.join('') };
+      });
+    };
+    return next(0);
+  }
+  var part = Math.min(CHUNK, Math.max(3, Math.ceil(total / DL_PAR / 3) * 3)), starts = [];
+  for (var st = 0; st < total; st += part) starts.push(st);
+  var parts = new Array(starts.length), done = 0, idx = 0, real = total;
+  return new Promise(function (resolve, reject) {
+    var running = 0, failed = false, finished = 0;
+    var pump = function () {
+      while (!failed && running < DL_PAR && idx < starts.length) {
+        (function (i) {
+          running++;
+          get(starts[i], part).then(function (r) {
+            if (failed) return;
+            if (!r.data) throw new Error('Thiếu dữ liệu file');
+            parts[i] = r.data; mime = r.mime || mime; if (r.total) real = r.total;
+            done += Math.min(part, total - starts[i]); running--; finished++;
+            onPct && onPct(Math.min(99, Math.round(done / total * 100)));
+            if (finished === starts.length) resolve(); else pump();
+          }).catch(function (e) { if (!failed) { failed = true; reject(e); } });
+        })(idx++);
+      }
+    };
+    pump();
+  }).then(function () {
+    var data = parts.join('');
+    if (real <= total) return { mime: mime, data: data };
+    // File trên Drive lớn hơn số đã ghi: tải nốt phần còn thiếu
+    var rest = function (start, acc) {
+      if (start >= real) return { mime: mime, data: acc };
+      return get(start, CHUNK).then(function (r) { return rest(start + CHUNK, acc + (r.data || '')); });
+    };
+    return rest(total, data);
+  });
+}
+/* Lấy file đầy đủ: bộ nhớ máy trước, không có thì tải. Hai nơi cùng xin 1 file (vd đang tải trước
+   thì người dùng bấm mở) chỉ tải 1 lần và cùng thấy %. */
+var DL_PEND = {};
+function fullLoad(f, key, onPct) {
+  return fullGet(key).then(function (d) {
+    if (d) return d;
+    var p = DL_PEND[key];
+    if (p) { if (onPct) { p.cbs.push(onPct); if (p.pct) onPct(p.pct); } return p.promise; }
+    p = DL_PEND[key] = { cbs: onPct ? [onPct] : [], pct: 0 };
+    p.promise = fetchFull(f, function (n) { p.pct = n; p.cbs.forEach(function (cb) { try { cb(n); } catch (e) {} }); })
+      .then(function (r) { var v = { mime: r.mime, data: r.data }; fullPut(key, v); delete DL_PEND[key]; return v; },
+            function (e) { delete DL_PEND[key]; throw e; });
+    return p.promise;
+  });
+}
+/* TẢI TRƯỚC TRONG NỀN (chỉ khi dùng Wi-Fi):
+   - mở hồ sơ khách → tải sẵn 2 video mới nhất;
+   - đang xem ảnh / video → tải sẵn file kế tiếp. */
+var PF = { tok: 0, sched: {} };
+function canPrefetch() {
+  if (navigator.onLine === false || (typeof OB !== 'undefined' && OB.netDown)) return false;
+  var c = navigator.connection;
+  if (c && c.saveData) return false;
+  if (c && c.type) return c.type === 'wifi' || c.type === 'ethernet';
+  // Không biết loại mạng: máy tính thì coi như Wi-Fi / mạng dây; điện thoại thì không tải trước
+  return !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+}
+function prefetchCust(ma) {
+  var tok = PF.tok, st = S.files[ma];
+  if (!st || !st.list || !canPrefetch()) return;
+  var vids = st.list.filter(function (f) { return f.Loai === 'video' && !f._up && (Number(f.KichThuoc) || 0) <= VIDEO_MAX; })
+    .sort(function (a, b) { return String(b.NgayTai || '').localeCompare(String(a.NgayTai || '')) || String(b.MaTep).localeCompare(String(a.MaTep)); }).slice(0, 2);
+  var go = function (i) {
+    if (i >= vids.length || tok !== PF.tok || !canPrefetch() || filesBusy(ma) || UPQ.active) return;
+    fullLoad(vids[i], vids[i].MaTep).then(function () { go(i + 1); }, function () {});
+  };
+  go(0);
+}
+function prefetchNext(ma, id) {
+  if (!canPrefetch() || UPQ.active) return;
+  var list = mediaList(ma), i = list.findIndex(function (f) { return f.MaTep === id; });
+  if (i < 0 || list.length < 2) return;
+  var n = list[(i + 1) % list.length];
+  if (n && n.MaTep !== id && (Number(n.KichThuoc) || 0) <= VIDEO_MAX) fullLoad(n, n.MaTep).catch(function () {});
 }
 // Ảnh + video của khách theo đúng thứ tự trên màn hình (để xem liên tục: ‹ ›, vuốt, phím mũi tên)
 function mediaList(ma) {
@@ -3242,12 +3332,10 @@ function viewFileUI(ma, id) {
   var what = f.Loai === 'pdf' ? 'file PDF' : f.Loai === 'video' ? 'video' : 'ảnh';
   if (f.Loai === 'img' && f.thumb) showImg(f.thumb, false);
   else openModal('<div class="empty">⏳ Đang mở ' + what + '… <span id="vwPctDl"></span></div>');
-  fullGet(id).then(function (d) {
-    if (d) return d;
-    return fetchFull(f, function (p) { var el = $('vwPctDl'); if (el && token === S.viewTok) el.textContent = p + '%'; })
-      .then(function (r) { fullPut(id, { mime: r.mime, data: r.data }); return r; });
-  }).then(function (d) {
+  if (!fullMem[id] && !DL_PEND[id]) PF.tok++; // người dùng mở file khác: dừng tải trước video của khách
+  fullLoad(f, id, function (p) { var el = $('vwPctDl'); if (el && token === S.viewTok) el.textContent = p + '%'; }).then(function (d) {
     if (token !== S.viewTok || $('modal').classList.contains('hidden')) return; // đã đóng / mở file khác
+    setTimeout(function () { if (token === S.viewTok) prefetchNext(ma, id); }, 300);
     S.vw = { ma: ma, id: id, d: d };
     if (f.Loai === 'img') {
       var im = $('vwImg'), src = 'data:' + (d.mime || 'image/jpeg') + ';base64,' + d.data;
