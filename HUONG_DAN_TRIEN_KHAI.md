@@ -85,6 +85,7 @@ App gồm 2 phần:
 ## Ảnh, video & tài liệu — thao tác nhanh
 - Khách chưa có file: chỉ hiện 1 hàng nút **📷 Thêm ảnh · 🎥 Quay / thêm video · 📄 Thêm file PDF**.
 - Trên máy tính: **kéo thả** ảnh / video / PDF vào khung, hoặc **dán ảnh bằng Ctrl+V** (ảnh chụp màn hình, ảnh copy từ Zalo PC).
+- Khi xem ảnh: nút **↻ 90°** xoay ảnh (mỗi lần 90°). Xoay xong có nút **💾 Lưu ảnh đã xoay** để lưu hẳn hướng mới (ảnh cũ vào Thùng rác Drive); không bấm lưu thì chỉ xoay để xem.
 - Khi xem ảnh / video: bấm **‹ ›**, phím **← →** hoặc **vuốt ngang** để sang file khác; nút **📤 Gửi cho khách** gửi thẳng qua Zalo, Messenger… (máy tính không hỗ trợ thì tải file về).
 
 ## Máy ảnh trong app (điện thoại)

@@ -279,7 +279,8 @@
   .viewer{max-height:70vh;overflow:auto;border-radius:8px;background:#0f172a;touch-action:pan-x pan-y pinch-zoom;-webkit-overflow-scrolling:touch}
   .viewer img{max-width:100%;max-height:70vh;display:block;margin:0 auto;cursor:zoom-in}
   .viewer.zoomed img{max-width:none;max-height:none;cursor:zoom-out}
-  .zbar{display:flex;gap:6px;justify-content:center;align-items:center;margin-top:8px}
+  .zbar{display:flex;gap:6px;justify-content:center;align-items:center;margin-top:8px;flex-wrap:wrap}
+  .zbar .rotsave{flex-basis:100%;max-width:260px}
   .zbar .btn{min-width:44px} .zbar .pct{min-width:52px;text-align:center;font-weight:700;font-size:13px}
   /* Máy ảnh trong app (điện thoại): toàn màn hình, nền đen */
   #modal.camon{background:#000}
@@ -1586,11 +1587,11 @@ function libOpen(id) {
     var url = URL.createObjectURL(new Blob([arr], { type: mime }));
     var name = (it.TieuDe || 'tai-lieu').replace(/[\\/:*?"<>|]/g, ' ') + (it.Loai === 'pdf' ? '.pdf' : it.Loai === 'video' ? (/webm/.test(mime) ? '.webm' : '.mp4') : '.jpg');
     var body = it.Loai === 'img' ? '<div class="viewer" id="vwBox"><img id="vwImg" src="' + url + '" alt=""></div>' +
-        '<div class="zbar"><button class="btn sm" data-act="zoomOut">➖</button><span class="pct" id="vwPct">Vừa</span><button class="btn sm" data-act="zoomIn">➕</button><button class="btn sm" data-act="zoomFit">⤢ Vừa</button><button class="btn sm" data-act="zoomFull">⛶</button></div>'
+        '<div class="zbar"><button class="btn sm" data-act="zoomOut">➖</button><span class="pct" id="vwPct">Vừa</span><button class="btn sm" data-act="zoomIn">➕</button><button class="btn sm" data-act="zoomFit">⤢ Vừa</button><button class="btn sm" data-act="zoomFull">⛶</button><button class="btn sm" data-act="vwRotate" title="Xoay 90°">↻ 90°</button></div>'
       : it.Loai === 'video' ? '<div class="rec"><video controls playsinline src="' + url + '"></video></div>'
       : '<a class="btn primary block" href="' + url + '" target="_blank" rel="noopener">📄 Mở file PDF</a>';
     openModal(head + body + info + acts({ url: url, name: name }));
-    S.zoom = 1;
+    S.zoom = 1; S.vwRot = 0;
     var im = $('vwImg'); if (im) im.addEventListener('dblclick', function (e) { setZoom(S.zoom > 1 ? 1 : 2.5, e); });
   }, function (e) { if (token === S.viewTok) { closeModal(); toast('Không mở được: ' + fileErr(e), 'err'); } });
 }
@@ -3106,6 +3107,44 @@ function setZoom(z, ev) {
   }
   var p = $('vwPct'); if (p) p.textContent = z === 1 ? 'Vừa' : Math.round(z * 100) + '%';
 }
+/* Xoay ảnh 90° khi xem (vẽ lại ảnh đã xoay để phóng to / kéo vẫn đúng).
+   Người được sửa file có thể bấm "Lưu ảnh đã xoay" để lưu hẳn (ảnh cũ vào Thùng rác Drive). */
+function rotateSrc(src, deg, q) {
+  return new Promise(function (res, rej) {
+    var im = new Image();
+    im.onload = function () {
+      var w = im.naturalWidth, h = im.naturalHeight, side = deg % 180 !== 0, cv = document.createElement('canvas');
+      cv.width = side ? h : w; cv.height = side ? w : h;
+      var x = cv.getContext('2d'); x.translate(cv.width / 2, cv.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(im, -w / 2, -h / 2);
+      res(cv.toDataURL('image/jpeg', q || 0.92));
+    };
+    im.onerror = function () { rej(new Error('Không xoay được ảnh này')); };
+    im.src = src;
+  });
+}
+function vwApplyRot() {
+  var im = $('vwImg'); if (!im) return;
+  if (!im.getAttribute('data-src0')) im.setAttribute('data-src0', im.src);
+  var base = im.getAttribute('data-src0'), deg = S.vwRot || 0, tok = S.vwRotTok = (S.vwRotTok || 0) + 1;
+  var done = function () { var b = $('vwRotSave'); if (b) b.classList.toggle('hidden', !deg || !(S.vw && S.vw.d)); };
+  if (!deg) { setZoom(1); im.src = base; done(); return; }
+  rotateSrc(base, deg).then(function (u) {
+    if (tok !== S.vwRotTok || $('vwImg') !== im) return;
+    setZoom(1); im.src = u; done();
+  }, function (e) { toast(errMsg(e), 'err'); });
+}
+function vwRotate() { S.vwRot = ((S.vwRot || 0) + 90) % 360; vwApplyRot(); }
+function vwRotSave() {
+  var v = S.vw, deg = S.vwRot || 0; if (!v || !v.d || !deg) return;
+  var f = fileById(v.ma, v.id); if (!f || !canEditFile(f)) return;
+  var b = $('vwRotSave'); if (b) { b.disabled = true; b.textContent = '⏳ Đang lưu…'; }
+  rotateSrc('data:' + (v.d.mime || 'image/jpeg') + ';base64,' + v.d.data, deg, 0.95).then(function (u) {
+    return fetch(u).then(function (r) { return r.blob(); });
+  }).then(function (blob) {
+    closeModal();
+    uploadImage(v.ma, new File([blob], f.TenFile || 'anh.jpg', { type: 'image/jpeg' }), f.Nhom, f.MaTep, f.TieuDe || '');
+  }).catch(function (e) { if (b) { b.disabled = false; b.textContent = '💾 Lưu ảnh đã xoay'; } toast(errMsg(e), 'err'); });
+}
 // Kéo ảnh bằng chuột khi đang phóng to (điện thoại vuốt sẵn được)
 document.addEventListener('mousedown', function (e) {
   var box = e.target.closest && e.target.closest('#vwBox.zoomed'); if (!box) return;
@@ -3182,8 +3221,9 @@ function viewFileUI(ma, id) {
       (sharp ? '' : '<div class="small muted" id="vwNote" style="text-align:center;margin-top:6px">⏳ Đang tải ảnh nét…</div>') +
       '<div class="zbar"><button class="btn sm" data-act="zoomOut" title="Thu nhỏ">➖</button><span class="pct" id="vwPct">Vừa</span>' +
       '<button class="btn sm" data-act="zoomIn" title="Phóng to">➕</button><button class="btn sm" data-act="zoomFit" title="Vừa khung">⤢ Vừa</button>' +
-      '<button class="btn sm" data-act="zoomFull" title="Toàn màn hình">⛶</button></div>' + cap);
-    S.zoom = 1;
+      '<button class="btn sm" data-act="zoomFull" title="Toàn màn hình">⛶</button><button class="btn sm" data-act="vwRotate" title="Xoay 90°">↻ 90°</button>' +
+      (canEditFile(f) ? '<button class="btn sm primary rotsave hidden" id="vwRotSave" data-act="vwRotSave">💾 Lưu ảnh đã xoay</button>' : '') + '</div>' + cap);
+    S.zoom = 1; S.vwRot = 0;
     $('vwImg').addEventListener('dblclick', function (e) { setZoom(S.zoom > 1 ? 1 : 2.5, e); });
   };
   var showVideo = function (d) {
@@ -3211,7 +3251,7 @@ function viewFileUI(ma, id) {
     S.vw = { ma: ma, id: id, d: d };
     if (f.Loai === 'img') {
       var im = $('vwImg'), src = 'data:' + (d.mime || 'image/jpeg') + ';base64,' + d.data;
-      if (im) { im.src = src; im.style.filter = ''; var n = $('vwNote'); if (n) n.remove(); } else showImg(src, true);
+      if (im) { im.src = src; im.removeAttribute('data-src0'); im.style.filter = ''; var n = $('vwNote'); if (n) n.remove(); if (S.vwRot) vwApplyRot(); } else showImg(src, true);
     } else if (f.Loai === 'video') showVideo(d);
     else showPdf(d);
     var sb = $('vwShareBtn'); if (sb) sb.disabled = false;
@@ -4203,6 +4243,8 @@ var ACTIONS = {
   vwPrev: function () { vwNav(-1); },
   vwNext: function () { vwNav(1); },
   vwShare: function () { vwShare(); },
+  vwRotate: function () { vwRotate(); },
+  vwRotSave: function () { vwRotSave(); },
   dropGo: function () { dropGo(); },
   pkSave: function () { pkSave(); },
   pkDel: function (ds) { var P = S.pk, i = +ds.i; if (!P) return; if (P.urls[i]) URL.revokeObjectURL(P.urls[i]); P.files.splice(i, 1); P.urls.splice(i, 1); P.big = -1; drawPk(); },
