@@ -511,13 +511,13 @@ function bootstrap_(user) {
   const customers = visibleCustomers_(user);
   const ids = {};
   customers.forEach(function (c) { ids[c.MaKH] = 1; });
-  // Kèm 5 ghi chép gần nhất mỗi khách (đủ xem nhanh); khách có nhiều hơn: mở ra app tự tải phần còn lại
+  // Kèm 50 ghi chép gần nhất mỗi khách (đủ xem nhanh); khách có nhiều hơn: mở ra app tự tải phần còn lại
   const logs = {}, logMore = {};
   const allLogs = readTable_(SHEET.LOGS);
   allLogs.forEach(function (l) {
     if (ids[l.MaKH]) (logs[l.MaKH] = logs[l.MaKH] || []).push(pub_(l));
   });
-  // Khách chốt từ trước khi có cột NgayChot: lấy ngày chốt từ lịch sử (app chỉ nhận 5 ghi chép/khách)
+  // Khách chốt từ trước khi có cột NgayChot: lấy ngày chốt từ lịch sử (app chỉ nhận 50 ghi chép/khách)
   const won = getConfig_().GiaiDoanThanhCong || [];
   customers.forEach(function (c) {
     if (c.NgayChot || won.indexOf(c.GiaiDoan) < 0) return;
@@ -541,7 +541,7 @@ function bootstrap_(user) {
   };
 }
 
-const BOOT_LOGS = 5;
+const BOOT_LOGS = 50;
 function cmpLog_(a, b) {
   return String(b.Ngay).localeCompare(String(a.Ngay)) || String(b.MaCS).localeCompare(String(a.MaCS));
 }
@@ -1910,7 +1910,7 @@ function getLibChunk_(user, maTL, start, len) {
 
 // ============================================================
 //  SỐ LIỆU CHĂM SÓC CHO BÁO CÁO
-//  App chỉ giữ 5 ghi chép/khách; báo cáo cần đếm đủ lượt chăm sóc → gửi riêng bản rút gọn
+//  App chỉ giữ 50 ghi chép/khách; báo cáo cần đếm đủ lượt chăm sóc → gửi riêng bản rút gọn
 //  [mã khách, ngày, người ghi] của mọi ghi chép (kể cả khách đã lưu trữ). Chỉ tải khi mở Báo cáo.
 // ============================================================
 function careIndex_(user) {

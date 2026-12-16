@@ -958,7 +958,7 @@ function logout() {
 function applyBoot(res) {
   S.user = res.user; S.cfg = res.cfg; S.users = res.users; S.customers = res.customers;
   S.logs = res.logs || S.logs || {};
-  S.logMore = res.logMore || {}; // khách có > 5 ghi chép: số ghi chép đầy đủ (tải thêm khi mở)
+  S.logMore = res.logMore || {}; // khách có > 50 ghi chép: số ghi chép đầy đủ (tải thêm khi mở)
   if (res.arch !== undefined) S.arch = res.arch;
   if (res.drive !== undefined) S.drive = res.drive;
   // Khách chưa có ghi chép nào: coi như đã có đủ lịch sử (mở ra không phải hỏi máy chủ)
@@ -1979,7 +1979,7 @@ function openCustomer(ma) {
   });
   safe(p);
 }
-// Tải toàn bộ lịch sử của 1 khách (lúc đầu app chỉ có 5 ghi chép gần nhất)
+// Tải toàn bộ lịch sử của 1 khách (lúc đầu app chỉ có 50 ghi chép gần nhất)
 var logsLoadingFor = {};
 function loadAllLogs(ma) {
   if (logsLoadingFor[ma] || /^TMP/.test(ma)) return;
