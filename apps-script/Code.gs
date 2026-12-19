@@ -30,7 +30,7 @@ const HEADERS = {
     'LoaiMai', 'DienTichMai_m2', 'CongSuatDuKien_kWp',
     'GiaiDoan', 'LyDoTuChoi', 'NhanVienPhuTrach', 'NgayLienHeTiep', 'GhiChu',
     'NgayTao', 'NguoiTao', 'NgayCapNhat', 'DaXoa',
-    'DaTiepNhan', 'NgayGiao', 'NguoiGiao', 'CapNhatMs', 'SoAnh', 'SoPDF', 'TepCapNhat', 'NgayChot', 'SoVideo'
+    'DaTiepNhan', 'NgayGiao', 'NguoiGiao', 'CapNhatMs', 'SoAnh', 'SoPDF', 'TepCapNhat', 'NgayChot', 'SoVideo', 'BaoTriTiep'
   ],
   ChamSoc: ['MaCS', 'MaKH', 'Ngay', 'HinhThuc', 'NoiDung', 'KetQua', 'GiaiDoanSau', 'NgayHenTiep', 'NguoiGhi'],
   ThuVien: ['MaTL', 'TieuDe', 'MoTa', 'DanhMuc', 'Loai', 'MimeType', 'KichThuoc', 'FileId', 'ThumbId', 'Link', 'Ghim', 'NgayTao', 'NguoiTao', 'NgayCapNhat'],
@@ -51,14 +51,14 @@ const STATUS_LOCKED = 'Khóa';
 const TYPE_HOME = 'Hộ gia đình';
 const TYPE_BIZ = 'Doanh nghiệp / Nhà xưởng';
 
-const DATE_ONLY_COLS = ['NgayLienHeTiep', 'NgayHenTiep', 'NgayChot'];
+const DATE_ONLY_COLS = ['NgayLienHeTiep', 'NgayHenTiep', 'NgayChot', 'BaoTriTiep'];
 const TEXT_COLS = ['SoDienThoai', 'Zalo', 'MaSoThue'];
 const NUM_COLS = ['ViDo', 'KinhDo', 'TienDienThang', 'SanLuongThang_kWh', 'DienTichMai_m2', 'CongSuatDuKien_kWp'];
 const CUSTOMER_EDITABLE = [
   'LoaiKH', 'HoTen', 'TenDoanhNghiep', 'MaSoThue', 'ChucVu', 'SoDienThoai', 'Zalo', 'Email',
   'DiaChi', 'TinhThanh', 'ViDo', 'KinhDo', 'NguonKhach', 'TienDienThang', 'SanLuongThang_kWh',
   'LoaiDien', 'GioHoatDong', 'LoaiMai', 'DienTichMai_m2', 'CongSuatDuKien_kWp',
-  'GiaiDoan', 'LyDoTuChoi', 'NgayLienHeTiep', 'GhiChu'
+  'GiaiDoan', 'LyDoTuChoi', 'NgayLienHeTiep', 'GhiChu', 'BaoTriTiep'
 ];
 
 const DEFAULT_CONFIG = [
@@ -67,6 +67,8 @@ const DEFAULT_CONFIG = [
   ['GiaiDoanThanhCong', 'Ký hợp đồng;Đang lắp đặt;Đã bàn giao', 'Các giai đoạn được tính là ĐÃ CHỐT'],
   ['GiaiDoanKetThuc', 'Đã bàn giao;Từ chối', 'Các giai đoạn không cần nhắc lịch chăm sóc nữa'],
   ['GiaiDoanTuChoi', 'Từ chối', 'Giai đoạn bắt buộc chọn lý do từ chối'],
+  ['GiaiDoanBanGiao', 'Đã bàn giao', 'Giai đoạn bàn giao công trình: từ ngày khách vào giai đoạn này, app nhắc bảo trì định kỳ'],
+  ['BaoTriSauThang', '6', 'Số tháng giữa 2 lần bảo trì (vệ sinh tấm pin, kiểm tra inverter…). Để 0 = tắt nhắc bảo trì'],
   ['NguonKhach', 'Người quen giới thiệu;Facebook;Zalo;TikTok;Đi thị trường;Website;Khách cũ;Khác', 'Nguồn khách'],
   ['LoaiMai', 'Mái tôn;Mái bê tông;Mái ngói;Mái fibro xi măng;Khung riêng / mặt đất;Khác', 'Loại mái'],
   ['LoaiDien', 'Sinh hoạt 1 pha;Sinh hoạt 3 pha;Kinh doanh;Sản xuất', 'Loại hình sử dụng điện'],
@@ -503,17 +505,19 @@ function requireAdmin_(user) {
 }
 
 function bootstrap_(user) {
-  const v = dataVer_(); // đọc trước khi lấy dữ liệu: có ai lưu trong lúc đọc thì lần sau sẽ tải lại
-  const fv = fullVer_();
+  let v = dataVer_(); // đọc trước khi lấy dữ liệu: có ai lưu trong lúc đọc thì lần sau sẽ tải lại
+  let fv = fullVer_();
   ensureCols_(SHEET.CUSTOMERS);
   // Quản trị viên: bổ sung các dòng cấu hình mới vào sheet CauHinh (kiểm tra tối đa 6 giờ/lần)
   if (user.role === 'admin' && !cacheGet_('cfgrows_ok')) { ensureConfigRows_(); cachePut_('cfgrows_ok', 1, 21600); }
+  const allLogs = readTable_(SHEET.LOGS);
+  // Lần đầu có tính năng bảo trì: quản trị mở app → điền ngày bảo trì cho khách đã bàn giao từ trước
+  if (user.role === 'admin' && backfillMaint_(allLogs)) { const b = bumpVer_(true); v = b.v; fv = b.v; }
   const customers = visibleCustomers_(user);
   const ids = {};
   customers.forEach(function (c) { ids[c.MaKH] = 1; });
   // Kèm 50 ghi chép gần nhất mỗi khách (đủ xem nhanh); khách có nhiều hơn: mở ra app tự tải phần còn lại
   const logs = {}, logMore = {};
-  const allLogs = readTable_(SHEET.LOGS);
   allLogs.forEach(function (l) {
     if (ids[l.MaKH]) (logs[l.MaKH] = logs[l.MaKH] || []).push(pub_(l));
   });
@@ -718,6 +722,7 @@ function saveCustomer_(user, d) {
     merged.NgayCapNhat = now;
     merged.CapNhatMs = Date.now();
     Object.assign(merged, chotUpd_(cfg, isNew ? '' : rec.GiaiDoan, merged.GiaiDoan, rec.NgayChot));
+    Object.assign(merged, maintUpd_(cfg, isNew ? '' : rec.GiaiDoan, merged.GiaiDoan, merged.BaoTriTiep, ''));
     // Khách được giao cho người khác (tạo mới hoặc chuyển phụ trách) → đánh dấu "khách mới" cho người đó
     const assignedNow = isNew || normEmail_(rec.NhanVienPhuTrach) !== merged.NhanVienPhuTrach;
     if (assignedNow) {
@@ -785,6 +790,55 @@ function chotUpd_(cfg, oldStage, newStage, oldNgayChot) {
   return {};
 }
 
+// ---------- BẢO TRÌ ĐỊNH KỲ SAU BÀN GIAO ----------
+//  Khách vào giai đoạn bàn giao → BaoTriTiep = hôm nay + N tháng (nếu chưa có).
+//  Ghi chép hình thức "Bảo trì" → BaoTriTiep = ngày ghi + N tháng.
+const MAINT_TYPE = 'Bảo trì';
+function maintMonths_(cfg) {
+  const v = cfg.BaoTriSauThang;
+  const n = (v === undefined || v === '') ? 6 : Number(v);
+  return isFinite(n) && n > 0 ? Math.round(n) : 0;
+}
+function handoverStages_(cfg) { return (cfg.GiaiDoanBanGiao && cfg.GiaiDoanBanGiao.length) ? cfg.GiaiDoanBanGiao : ['Đã bàn giao']; }
+function addMonths_(ymd, n) { // cộng tháng trên chuỗi ngày (không phụ thuộc múi giờ); 31/8 + 6 tháng → 28/2
+  const p = String(ymd).slice(0, 10).split('-').map(Number);
+  let m = p[1] - 1 + n, y = p[0] + Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+  const last = new Date(y, m + 1, 0).getDate(), pd = function (x) { return (x < 10 ? '0' : '') + x; };
+  return y + '-' + pd(m + 1) + '-' + pd(Math.min(p[2], last));
+}
+function maintUpd_(cfg, oldStage, newStage, curNext, maintDate) {
+  const n = maintMonths_(cfg); if (!n) return {};
+  if (maintDate) return { BaoTriTiep: addMonths_(maintDate, n) };
+  const hs = handoverStages_(cfg);
+  if (hs.indexOf(newStage) >= 0 && hs.indexOf(oldStage) < 0 && !curNext)
+    return { BaoTriTiep: addMonths_(Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd'), n) };
+  return {};
+}
+/** Một lần: khách đã bàn giao từ trước chưa có ngày bảo trì → tính từ lịch sử (lần bảo trì cuối / ngày bàn giao) */
+function backfillMaint_(allLogs) {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('BT_FILL_V1')) return false;
+  const cfg = getConfig_(), n = maintMonths_(cfg), hs = handoverStages_(cfg);
+  if (!n) { props.setProperty('BT_FILL_V1', '1'); return false; }
+  ensureCols_(SHEET.CUSTOMERS);
+  const sh = sheet_(SHEET.CUSTOMERS), hdr = headerRow_(sh), col = hdr.indexOf('BaoTriTiep') + 1;
+  const rows = readTable_(SHEET.CUSTOMERS).filter(function (c) { return !isTrue_(c.DaXoa) && hs.indexOf(c.GiaiDoan) >= 0 && !c.BaoTriTiep; });
+  if (rows.length && col > 0) {
+    const last = {}, hand = {};
+    allLogs.forEach(function (l) {
+      const d = String(l.Ngay).slice(0, 10);
+      if (l.HinhThuc === MAINT_TYPE && (!last[l.MaKH] || d > last[l.MaKH])) last[l.MaKH] = d;
+      if (hs.indexOf(l.GiaiDoanSau) >= 0 && (!hand[l.MaKH] || d > hand[l.MaKH])) hand[l.MaKH] = d;
+    });
+    rows.forEach(function (c) {
+      const from = last[c.MaKH] || hand[c.MaKH] || String(c.NgayCapNhat || c.NgayTao).slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(from)) sh.getRange(c._row, col).setValue(toCell_('BaoTriTiep', addMonths_(from, n)));
+    });
+  }
+  props.setProperty('BT_FILL_V1', '1');
+  return rows.length > 0;
+}
+
 function addLog_(user, d) {
   const cfg = getConfig_();
   const lock = getLock_();
@@ -815,6 +869,7 @@ function addLog_(user, d) {
 
     const upd = { GiaiDoan: newStage, LyDoTuChoi: lyDo, NgayLienHeTiep: nextDate, NgayCapNhat: nowStr_(), CapNhatMs: Date.now() };
     Object.assign(upd, chotUpd_(cfg, rec.GiaiDoan, newStage, rec.NgayChot));
+    Object.assign(upd, maintUpd_(cfg, rec.GiaiDoan, newStage, rec.BaoTriTiep, log.HinhThuc === MAINT_TYPE ? String(log.Ngay).slice(0, 10) : ''));
     if (isNotAccepted_(rec) && normEmail_(rec.NhanVienPhuTrach) === user.email) upd.DaTiepNhan = true;
     updateCells_(SHEET.CUSTOMERS, rec._row, upd, rec);
     const customer = pub_(Object.assign({}, rec, upd));
@@ -1100,7 +1155,7 @@ function getConfig_() {
       cachePut_(CACHE_CFG, map, 300);
     } catch (e) { /* chưa setup: dùng mặc định */ }
   }
-  const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi', 'NhomAnh', 'NhomPDF', 'NhomVideo', 'DanhMucThuVien', 'LuuTruGiaiDoan', 'XoaFileKhiGiaiDoan'];
+  const lists = ['GiaiDoan', 'GiaiDoanThanhCong', 'GiaiDoanKetThuc', 'GiaiDoanTuChoi', 'GiaiDoanBanGiao', 'NguonKhach', 'LoaiMai', 'LoaiDien', 'HinhThuc', 'LyDoTuChoi', 'NhomAnh', 'NhomPDF', 'NhomVideo', 'DanhMucThuVien', 'LuuTruGiaiDoan', 'XoaFileKhiGiaiDoan'];
   const cfg = {};
   Object.keys(map).forEach(function (k) {
     cfg[k] = lists.indexOf(k) >= 0

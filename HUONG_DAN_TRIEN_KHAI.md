@@ -103,6 +103,29 @@ App gồm 2 phần:
 - Dùng 4G, bật "Tiết kiệm dữ liệu", hoặc trình duyệt không cho biết loại mạng (iPhone) thì **không** tải trước.
 - File đã xem / đã tải sẵn được giữ trên máy (tối đa ~200 MB), mở lại không phải tải.
 
+## Kiểu xem danh sách khách
+- Mục **Khách hàng** có 3 kiểu xem: **▦ Thẻ** (như cũ), **▥ Giai đoạn** (bảng cột theo giai đoạn, đầu cột có số khách + tổng kWp) và **☰ Bảng** (chỉ trên máy tính).
+- Bảng giai đoạn trên máy tính: **kéo thẻ khách sang cột khác** → mở hộp "Chuyển giai đoạn" đã chọn sẵn giai đoạn mới (vẫn ghi chú / hẹn tiếp / lý do từ chối như thường). Điện thoại: vuốt ngang giữa các cột.
+- Dạng bảng: bấm tiêu đề cột để sắp xếp (bấm lần nữa đảo chiều), **⚙️ Chọn cột** để thêm / bớt cột (app nhớ lựa chọn).
+- **Bộ lọc nhanh** 1 chạm: ⏰ Quá hẹn · 💤 Chưa chăm sóc 14 ngày · ✍️ Sắp ký (2 giai đoạn ngay trước giai đoạn chốt) · 🆕 Mới 7 ngày · 🔧 Đến hạn bảo trì. Bấm lại để bỏ lọc.
+
+## Hoạt động gần đây
+- Màn **Hôm nay → 🕘 Hoạt động**: dòng thời gian chung của mọi khách (ghi chăm sóc, chuyển giai đoạn, bảo trì, ảnh/file do Kỹ thuật thêm…), lọc theo Hôm nay / 7 ngày / 30 ngày, theo loại và theo nhân viên. Bấm vào dòng để mở khách.
+
+## Khách gần tôi
+- Mục **Bản đồ → 🧭 Khách gần tôi**: app lấy vị trí điện thoại, liệt kê 30 khách gần nhất kèm khoảng cách, nút 📞 gọi và 🧭 chỉ đường (Google Maps). Chỉ tính khách đã lưu vị trí.
+
+## 🎤 Nói để ghi
+- Ô nội dung khi **Ghi chăm sóc / Chuyển giai đoạn / Ghi bảo trì** và ô **Ghi chú** của khách có nút 🎤: bấm rồi nói tiếng Việt, chữ tự hiện vào ô; bấm ⏹ để dừng. Cần có mạng và cho phép dùng micro. Chạy tốt trên Chrome (Android, máy tính); iPhone tùy phiên bản iOS. Trình duyệt không hỗ trợ thì không hiện nút.
+
+## Bảo trì định kỳ sau bàn giao
+- Khi khách chuyển sang giai đoạn **Đã bàn giao**, app tự đặt **Bảo trì lần tới = hôm nay + 6 tháng**.
+- Hồ sơ khách đã bàn giao có hộp **🔧 Bảo trì lần tới** và nút **🔧 Ghi bảo trì** (ghi đã làm gì) → lưu xong lịch bảo trì tự lùi thêm 6 tháng.
+- Lịch bảo trì hiện ở **Hôm nay** (mục "🔧 Đến hạn bảo trì" khi còn ≤ 7 ngày hoặc đã quá hạn), trong **Lịch hẹn** (biểu tượng 🔧) và bộ lọc nhanh. Sửa tay ngày bảo trì trong form khách (ô hiện khi giai đoạn là bàn giao).
+- Cấu hình trong sheet **CauHinh**: `GiaiDoanBanGiao` (mặc định "Đã bàn giao"), `BaoTriSauThang` (mặc định 6; đặt 0 để tắt).
+- Lần đầu quản trị mở app sau khi cập nhật, khách đã bàn giao từ trước được tự điền ngày bảo trì (từ lần bảo trì cuối hoặc ngày bàn giao trong lịch sử).
+- Lưu ý: file ảnh/video/PDF của khách "Đã bàn giao" vẫn tự xóa sau 30 ngày như cấu hình cũ; lịch bảo trì và lịch sử không bị ảnh hưởng.
+
 ## Dung lượng Google Drive
 - Ảnh / video / PDF lưu trong Drive của tài khoản Google chạy Apps Script. Gmail miễn phí có **15 GB** dùng chung Gmail + Drive + Google Photos.
 - **Quản trị → 💾 Dung lượng Google Drive**: mức đã dùng, phần của app, 10 khách tốn dung lượng nhất. Trên **80%** app báo đỏ ở Quản trị và ở màn Hôm nay của Quản trị.

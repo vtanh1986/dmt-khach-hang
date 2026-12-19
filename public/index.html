@@ -368,7 +368,75 @@
   .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   .seg button{padding:10px;border:1px solid var(--line);background:#fff;border-radius:10px;font-weight:600;cursor:pointer;font-size:14px;font-family:inherit}
   .seg button.on{background:var(--sun-l);border-color:var(--sun);color:var(--sun-d)}
+  .seg.tri{grid-template-columns:repeat(3,1fr)}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+  /* Kiểu xem danh sách khách */
+  .vsw{display:inline-flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:2px}
+  .vsw button{border:0;background:transparent;padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;color:#475569;cursor:pointer;font-family:inherit;white-space:nowrap}
+  .vsw .deskonly{display:none} @media (min-width:900px){ .vsw .deskonly{display:inline-block} }
+  .vsw button.on{background:#fff;color:var(--sun-d);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .list-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .qchips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+  .qchips::-webkit-scrollbar{display:none}
+  .qchips button{flex:0 0 auto;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap}
+  .qchips button b{margin-left:3px;color:var(--muted);font-weight:700}
+  .qchips button.on{background:#fef3c7;border-color:var(--sun-d);color:#92400e;font-weight:700}
+  .qchips button.on b{color:#92400e}
+  /* Bảng giai đoạn */
+  .board{display:flex;gap:10px;overflow-x:auto;padding-bottom:10px;align-items:flex-start}
+  @media (max-width:899px){ .board{scroll-snap-type:x mandatory} }
+  .bcol{flex:0 0 84%;max-width:320px;background:#f1f5f9;border-radius:12px;padding:8px;scroll-snap-align:start;min-height:120px;transition:background .12s}
+  @media (min-width:900px){ .bcol{flex:0 0 250px} }
+  .bcol.over{background:#fde68a}
+  .bhd{display:flex;align-items:center;gap:6px;padding:2px 2px 8px;position:sticky;top:0}
+  .bhd b{font-size:13px} .bhd .muted{margin-left:auto}
+  .bcard{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px;cursor:pointer;font-size:13px}
+  .bcard:hover{border-color:var(--sun)}
+  .bcard .nm{font-weight:700;font-size:14px;margin-bottom:2px}
+  .bcard .ln{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bcard.dragging{opacity:.4}
+  .board.dnd .bcard{cursor:grab}
+  .bempty{color:var(--muted);text-align:center;padding:14px 0;font-size:13px}
+  /* Dạng bảng */
+  .tbl-wrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
+  table.ctbl{width:100%;border-collapse:collapse;font-size:13px}
+  .ctbl th{position:sticky;top:0;background:#f8fafc;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none;font-weight:700;color:#334155}
+  .ctbl th .ar{color:var(--sun-d);margin-left:3px}
+  .ctbl td{padding:7px 10px;border-bottom:1px solid #f1f5f9;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+  .ctbl tbody tr{cursor:pointer} .ctbl tbody tr:hover td{background:#fffbeb}
+  .ctbl td.num{text-align:right}
+  .tcols{position:relative}
+  .tcols summary{list-style:none;cursor:pointer;font-size:13px;font-weight:600;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  .tcols summary::-webkit-details-marker{display:none}
+  .tcols .box{position:absolute;right:0;top:110%;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:8px 12px;z-index:30;min-width:190px}
+  .tcols label{display:flex;gap:8px;align-items:center;margin:4px 0;font-weight:500;font-size:13px}
+  .tcols input{width:auto;margin:0}
+  /* Hoạt động gần đây */
+  .act-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+  .act-bar select{width:auto;margin:0}
+  .act-day{font-weight:700;font-size:13px;color:#334155;margin:14px 0 6px}
+  .act-it{display:flex;gap:10px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px;cursor:pointer}
+  .act-it:hover{border-color:var(--sun)}
+  .act-it .ic{font-size:18px;line-height:1.2}
+  .act-it .tm{color:var(--muted);font-size:12px;white-space:nowrap}
+  .act-it .who{font-size:13px} .act-it .txt{font-size:13px;color:#475569;margin-top:2px;word-break:break-word}
+  /* Gần tôi */
+  .near-it{display:flex;gap:10px;align-items:center;border-bottom:1px solid #f1f5f9;padding:9px 0}
+  .near-it .d{flex:0 0 62px;text-align:center;font-weight:800;color:var(--sun-d);font-size:15px}
+  .near-it .i{flex:1;min-width:0;cursor:pointer}
+  .near-it .i .nm{font-weight:700} .near-it .i .ln{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .near-it .b{display:flex;gap:6px}
+  /* Bảo trì */
+  .maint-box{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#ecfeff;border:1px solid #a5f3fc;border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:14px}
+  .maint-box.late{background:#fef2f2;border-color:#fecaca}
+  .maint-box .btn{margin-left:auto}
+  /* Micro nói để nhập */
+  .mic-wrap{position:relative}
+  .mic-wrap textarea{padding-right:46px}
+  .mic{position:absolute;right:6px;bottom:8px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .mic.on{background:#ef4444;border-color:#ef4444;animation:micp 1.2s infinite}
+  @keyframes micp{0%{box-shadow:0 0 0 0 rgba(239,68,68,.5)}100%{box-shadow:0 0 0 12px rgba(239,68,68,0)}}
+  .mic-hint{font-size:12px;color:#dc2626;margin-top:4px}
   .fieldset{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:4px 14px 14px;margin-bottom:10px}
   .fieldset > .legend{font-weight:700;margin-top:10px;color:var(--sun-d)}
   .inline{display:flex;gap:6px} .inline input{flex:1}
@@ -1164,6 +1232,11 @@ function custCard(c) {
     var lbl = c.NgayLienHeTiep < t ? 'Quá hạn ' : (c.NgayLienHeTiep === t ? 'Hôm nay ' : 'Hẹn ');
     due = '<span class="due ' + cls + '">⏰ ' + lbl + fmtDate(c.NgayLienHeTiep) + '</span>';
   }
+  var md = maintDue(c);
+  if (md && !due) {
+    var mc = md < t ? 'late' : md === t ? 'today' : '';
+    due = '<span class="due ' + mc + '">🔧 ' + (md < t ? 'Quá hạn bảo trì ' : md === t ? 'Bảo trì hôm nay ' : 'Bảo trì ') + fmtDate(md) + '</span>';
+  }
   var place = c.DiaChi || c.TinhThanh || ''; // ưu tiên địa chỉ; chưa có địa chỉ thì hiện tỉnh/thành
   return '<div class="card cust" data-act="open" data-id="' + esc(c.MaKH) + '">' +
     '<div class="r1"><div class="nm">' + (c._pending ? '⏳ ' : '') + (c.LoaiKH === BIZ ? '🏭 ' : '🏠 ') + esc(custName(c)) + '</div>' +
@@ -1231,6 +1304,26 @@ function rptCustomers() {
   return S.customers.concat(archList()).filter(function (c) { return !/^TMP/.test(c.MaKH) && (!st || String(c.NhanVienPhuTrach).toLowerCase() === st); });
 }
 /* Lượt chăm sóc: dùng bản rút gọn mọi ghi chép (tải riêng khi mở Báo cáo, lưu trên máy) */
+/* Bảo trì định kỳ sau bàn giao (BaoTriTiep do máy chủ đặt: ngày bàn giao / lần bảo trì cuối + N tháng) */
+var MAINT_HT = 'Bảo trì';
+function handoverStages() { var h = S.cfg.GiaiDoanBanGiao; return h && h.length ? h : ['Đã bàn giao']; }
+function maintMonths() { var v = S.cfg.BaoTriSauThang, n = (v === undefined || v === null || v === '') ? 6 : Number(v); return isFinite(n) && n > 0 ? Math.round(n) : 0; }
+function isHandover(c) { return handoverStages().indexOf(c.GiaiDoan) >= 0; }
+function maintDue(c) { return maintMonths() && isHandover(c) && c.BaoTriTiep ? String(c.BaoTriTiep).slice(0, 10) : ''; }
+function addMonthsStr(ymd, n) {
+  var p = String(ymd).slice(0, 10).split('-').map(Number), d = new Date(p[0], p[1] - 1 + n, 1);
+  d.setDate(Math.min(p[2], new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return todayStr(d);
+}
+function daysBetween(a, b) { return Math.round((dParse(b) - dParse(a)) / 86400000); }
+/* Lần chăm sóc gần nhất của từng khách (không tính ghi chép Hệ thống): chỉ mục báo cáo + ghi chép trên máy */
+function lastCareMap() {
+  var m = {};
+  var put = function (ma, d) { if (d && (!m[ma] || d > m[ma])) m[ma] = d; };
+  (careRows() || []).forEach(function (r) { put(r[0], r[1]); });
+  Object.keys(S.logs).forEach(function (ma) { (S.logs[ma] || []).forEach(function (l) { if (l.HinhThuc !== 'Hệ thống') put(ma, String(l.Ngay).slice(0, 10)); }); });
+  return m;
+}
 var CARE = { data: null, loading: false };
 function careRows() { return CARE.data && CARE.data.fv === S.fv ? CARE.data.rows : (CARE.data ? CARE.data.rows : null); }
 function loadCare(force) {
@@ -1242,6 +1335,7 @@ function loadCare(force) {
       CARE.loading = false; CARE.data = { rows: r.rows || [], fv: String(r.fv || S.fv), logRow: S.logRow };
       IDB.put('care:v1', CARE.data);
       if (S.tab === 'report' && !S.view) renderReport();
+      if (S.tab === 'list' && !S.view && $('qChips')) renderListItems(); // bộ lọc "Chưa chăm sóc 14 ngày" / cột "Chăm sóc cuối" dùng số liệu đầy đủ
     }, function (e) {
       CARE.loading = false;
       // Máy chủ chưa cập nhật Code.gs mới: tạm đếm trên các ghi chép đang có trên máy
@@ -1700,6 +1794,8 @@ function renderToday() {
   var upcoming = open.filter(function (c) { return c.NgayLienHeTiep > t && c.NgayLienHeTiep <= in7; }).sort(byDate);
   var nosched = open.filter(function (c) { return !c.NgayLienHeTiep; });
   var won = S.customers.filter(function (c) { return isWon(c.GiaiDoan); }).length;
+  var maint = S.customers.filter(function (c) { var d = maintDue(c); return d && d <= in7; })
+    .sort(function (a, b) { return maintDue(a).localeCompare(maintDue(b)); });
 
   var wait = S.customers.filter(function (c) { return stageClass(c.GiaiDoan) === 'wait'; }).length;
   var bad = S.customers.filter(function (c) { return stageClass(c.GiaiDoan) === 'bad'; }).length;
@@ -1720,16 +1816,19 @@ function renderToday() {
     (S.user.role === 'admin' && drivePct(S.drive) >= 80 ? '<div class="drv-warn" data-act="tab" data-tab="admin" style="cursor:pointer">⚠️ Google Drive đã dùng <b>' + drivePct(S.drive) + '%</b> (' + fmtGB(S.drive.used) + ' / ' + fmtGB(S.drive.limit) + '). Đầy Drive thì không lưu được ảnh / video / PDF. Bấm để xem chi tiết.</div>' : '') +
     (bellList().length ? section(S.user.role === 'admin' ? '⏳ Khách đã giao, chưa tiếp nhận' : '🆕 Khách mới được giao cho bạn', bellList(), '').replace('<section class="sec">', '<section class="sec new-sec" id="newSec">') : '') +
     installBanner() +
-    '<div class="seg" role="tablist"><button class="' + (S.todayMode === 'cal' ? '' : 'on') + '" data-act="todayMode" data-m="list">📋 Việc cần làm</button>' +
-    '<button class="' + (S.todayMode === 'cal' ? 'on' : '') + '" data-act="todayMode" data-m="cal">📅 Lịch hẹn</button></div>' +
-    (S.todayMode === 'cal' ? '<div id="calBox">' + calHtml() + '</div>' :
+    '<div class="seg tri" role="tablist"><button class="' + (S.todayMode === 'list' ? 'on' : '') + '" data-act="todayMode" data-m="list">📋 Việc cần làm</button>' +
+    '<button class="' + (S.todayMode === 'cal' ? 'on' : '') + '" data-act="todayMode" data-m="cal">📅 Lịch hẹn</button>' +
+    '<button class="' + (S.todayMode === 'act' ? 'on' : '') + '" data-act="todayMode" data-m="act">🕘 Hoạt động</button></div>' +
+    (S.todayMode === 'cal' ? '<div id="calBox">' + calHtml() + '</div>' : S.todayMode === 'act' ? '<div id="actBox">' + actHtml() + '</div>' :
     '<div class="sections">' +
     section('🔴 Quá hạn liên hệ', overdue, 'Không có khách quá hạn 👍') +
     section('🟠 Cần liên hệ hôm nay', today, 'Hôm nay chưa có lịch hẹn') +
+    (maint.length ? section('🔧 Đến hạn bảo trì (7 ngày tới)', maint, '') : '') +
     section('🗓️ 7 ngày tới', upcoming, 'Chưa có lịch hẹn trong 7 ngày tới') +
     section('⚪ Chưa đặt lịch hẹn', nosched, 'Khách nào cũng đã có lịch hẹn', 'showNoSched') + '</div>') +
     (S.customers.length === 0 && !isTech() ? '<button class="btn block" data-act="tab" data-tab="list">👥 Vào mục Khách hàng để thêm khách đầu tiên</button>' : '');
   var cs = $('calStaff'); if (cs) cs.onchange = function () { S.cal.staff = this.value; drawCal(); };
+  bindAct();
   scrollTop();
 }
 
@@ -1737,7 +1836,7 @@ function renderToday() {
    LỊCH HẸN DẠNG TUẦN / THÁNG (trong màn Hôm nay)
    Mỗi khách đang theo có 1 lịch hẹn (NgayLienHeTiep). Bấm ngày → xem khách của ngày đó; bấm khách → mở.
    ============================================================ */
-S.todayMode = load('sunCRM_todayMode') === 'cal' ? 'cal' : 'list';
+S.todayMode = ['cal', 'act'].indexOf(load('sunCRM_todayMode')) >= 0 ? load('sunCRM_todayMode') : 'list';
 S.cal = { mode: load('sunCRM_calMode') === 'week' ? 'week' : 'month', ref: '', sel: '', staff: '' };
 var DOW = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'], DOW_FULL = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
 function dParse(d) { var p = String(d).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
@@ -1747,10 +1846,11 @@ function dDow(d) { return (dParse(d).getDay() + 6) % 7; } // 0 = Thứ Hai
 function calItems() {
   var st = S.cal.staff, by = {};
   S.customers.forEach(function (c) {
-    if (!c.NgayLienHeTiep || isClosed(c.GiaiDoan) || /^TMP/.test(c.MaKH)) return;
+    if (/^TMP/.test(c.MaKH)) return;
     if (st && String(c.NhanVienPhuTrach).toLowerCase() !== st) return;
-    var d = String(c.NgayLienHeTiep).slice(0, 10);
-    (by[d] = by[d] || []).push(c);
+    if (c.NgayLienHeTiep && !isClosed(c.GiaiDoan)) { var d = String(c.NgayLienHeTiep).slice(0, 10); (by[d] = by[d] || []).push(c); }
+    var md = maintDue(c); // lịch bảo trì định kỳ của khách đã bàn giao
+    if (md) { var m = Object.create(c); m._maint = true; (by[md] = by[md] || []).push(m); }
   });
   return by;
 }
@@ -1776,7 +1876,7 @@ function calHtml() {
     '<b class="cal-title">' + esc(title) + '</b><button class="btn sm" data-act="calNav" data-d="1" title="Sau">›</button>' +
     '<button class="btn sm" data-act="calToday">Hôm nay</button></div>' +
     '<div class="cal-opts"><div class="seg sm"><button class="' + (month ? 'on' : '') + '" data-act="calMode" data-m="month">Tháng</button><button class="' + (month ? '' : 'on') + '" data-act="calMode" data-m="week">Tuần</button></div>' + staffSel + '</div></div>' +
-    '<div class="muted small" style="margin:-4px 0 8px">' + inRange + ' lịch hẹn trong ' + (month ? 'tháng' : 'tuần') + ' · <span class="dot late"></span> quá hạn <span class="dot today"></span> hôm nay <span class="dot next"></span> sắp tới</div>';
+    '<div class="muted small" style="margin:-4px 0 8px">' + inRange + ' lịch hẹn trong ' + (month ? 'tháng' : 'tuần') + ' · <span class="dot late"></span> quá hạn <span class="dot today"></span> hôm nay <span class="dot next"></span> sắp tới' + (maintMonths() ? ' · 🔧 bảo trì' : '') + '</div>';
   if (month) {
     var cur = r.getMonth();
     var grid = '<div class="cal-grid">' + DOW.map(function (w) { return '<div class="cal-dow">' + w + '</div>'; }).join('') +
@@ -1785,7 +1885,7 @@ function calHtml() {
         return '<div class="cal-cell' + (other ? ' other' : '') + (d === t ? ' is-today' : '') + (d === C.sel ? ' sel' : '') + '" data-act="calDay" data-d="' + d + '">' +
           '<span class="n">' + dParse(d).getDate() + '</span>' +
           (list.length ? '<span class="cnt ' + cls(d) + '">' + list.length + '</span>' +
-            '<div class="names">' + list.slice(0, 3).map(function (c) { return '<i class="' + cls(d) + '">' + esc(custName(c)) + '</i>'; }).join('') + (list.length > 3 ? '<i class="more">+' + (list.length - 3) + '</i>' : '') + '</div>' : '') +
+            '<div class="names">' + list.slice(0, 3).map(function (c) { return '<i class="' + cls(d) + '">' + (c._maint ? '🔧 ' : '') + esc(custName(c)) + '</i>'; }).join('') + (list.length > 3 ? '<i class="more">+' + (list.length - 3) + '</i>' : '') + '</div>' : '') +
           '</div>';
       }).join('') + '</div>';
     var sl = by[C.sel] || [];
@@ -1809,6 +1909,143 @@ function calNav(dir) {
   if (C.mode === 'month') { r.setDate(1); r.setMonth(r.getMonth() + dir); C.ref = todayStr(r); C.sel = C.sel && C.sel.slice(0, 7) === C.ref.slice(0, 7) ? C.sel : C.ref; }
   else { C.ref = dAdd(C.ref || todayStr(), 7 * dir); C.sel = C.ref; }
   drawCal();
+}
+
+/* ============================================================
+   HOẠT ĐỘNG GẦN ĐÂY (trong màn Hôm nay): dòng thời gian chung mọi khách
+   ============================================================ */
+S.act = { range: 'today', staff: '', kind: '', n: 150 };
+function actKind(l) {
+  if (l.HinhThuc === MAINT_HT) return 'maint';
+  if (l.GiaiDoanSau || l.HinhThuc === 'Chuyển giai đoạn' || /^Đổi giai đoạn/.test(l.NoiDung || '')) return 'stage';
+  if (l.HinhThuc === 'Hệ thống') return /📎|🗑️|ảnh|video|PDF/i.test(l.NoiDung || '') ? 'file' : 'sys';
+  return 'care';
+}
+var ACT_IC = { care: '📝', stage: '🔀', file: '📎', maint: '🔧', sys: '⚙️' };
+function actItems() {
+  var A = S.act, from = A.range === 'today' ? todayStr() : addDays(A.range === '7' ? -6 : -29), out = [];
+  S.customers.forEach(function (c) {
+    (S.logs[c.MaKH] || []).forEach(function (l) {
+      var d = String(l.Ngay).slice(0, 10);
+      if (d < from) return;
+      if (A.staff && String(l.NguoiGhi).toLowerCase() !== A.staff) return;
+      var k = actKind(l);
+      if (A.kind && k !== A.kind) return;
+      if (k === 'sys' && /^Tạo khách hàng mới/.test(l.NoiDung || '') === false && !A.kind) { /* vẫn hiện */ }
+      out.push({ l: l, c: c, k: k });
+    });
+  });
+  return out.sort(function (a, b) { return String(b.l.Ngay).localeCompare(String(a.l.Ngay)) || String(b.l.MaCS).localeCompare(String(a.l.MaCS)); });
+}
+function actHtml() {
+  var A = S.act, items = actItems(), t = todayStr(), y = addDays(-1);
+  var nCust = {}; items.forEach(function (x) { nCust[x.c.MaKH] = 1; });
+  var bar = '<div class="act-bar"><div class="vsw">' + [['today', 'Hôm nay'], ['7', '7 ngày'], ['30', '30 ngày']].map(function (r) {
+      return '<button class="' + (A.range === r[0] ? 'on' : '') + '" data-act="actRange" data-r="' + r[0] + '">' + r[1] + '</button>'; }).join('') + '</div>' +
+    '<select id="actKind">' + optionsKV([['', 'Mọi hoạt động'], ['care', '📝 Ghi chăm sóc'], ['stage', '🔀 Chuyển giai đoạn'], ['maint', '🔧 Bảo trì'], ['file', '📎 Ảnh / file'], ['sys', '⚙️ Khác']], A.kind) + '</select>' +
+    (seesAll() ? '<select id="actStaff">' + optionsKV([['', 'Mọi nhân viên']].concat((S.users || []).map(function (u) { return [u.email, u.name]; })), A.staff) + '</select>' : '') + '</div>' +
+    '<div class="muted small">' + items.length + ' hoạt động · ' + Object.keys(nCust).length + ' khách</div>';
+  if (!items.length) return bar + '<div class="empty">Chưa có hoạt động nào trong khoảng này.</div>';
+  var html = '', day = '', shown = items.slice(0, A.n);
+  shown.forEach(function (x) {
+    var l = x.l, d = String(l.Ngay).slice(0, 10);
+    if (d !== day) { day = d; html += '<div class="act-day">' + (d === t ? 'Hôm nay' : d === y ? 'Hôm qua' : DOW_FULL[dDow(d)]) + ', ' + esc(fmtDate(d)) + '</div>'; }
+    var tm = String(l.Ngay).slice(11, 16), txt = String(l.NoiDung || '');
+    html += '<div class="act-it" data-act="open" data-id="' + esc(x.c.MaKH) + '"><div class="ic">' + ACT_IC[x.k] + '</div><div style="flex:1;min-width:0">' +
+      '<div class="who"><b>' + esc(staffName(l.NguoiGhi)) + '</b> · ' + esc(custName(x.c)) + (l.GiaiDoanSau ? ' <span class="badge ' + stageClass(l.GiaiDoanSau) + '">→ ' + esc(l.GiaiDoanSau) + '</span>' : '') + '</div>' +
+      '<div class="txt">' + (x.k !== 'stage' && x.k !== 'sys' && x.k !== 'file' && l.HinhThuc ? '<b>' + esc(l.HinhThuc) + ':</b> ' : '') + esc(txt.length > 180 ? txt.slice(0, 180) + '…' : txt) + '</div></div>' +
+      '<div class="tm">' + esc(tm) + '</div></div>';
+  });
+  if (items.length > A.n) html += '<div class="empty" style="padding:10px"><button class="btn" data-act="actMore">Xem thêm ' + Math.min(150, items.length - A.n) + ' / còn ' + (items.length - A.n) + '</button></div>';
+  return bar + html;
+}
+function drawAct() { var b = $('actBox'); if (!b) return; b.innerHTML = actHtml(); bindAct(); }
+function bindAct() {
+  var k = $('actKind'); if (k) k.onchange = function () { S.act.kind = this.value; S.act.n = 150; drawAct(); };
+  var s = $('actStaff'); if (s) s.onchange = function () { S.act.staff = this.value; S.act.n = 150; drawAct(); };
+}
+
+/* ============================================================
+   KHÁCH GẦN TÔI: lấy vị trí điện thoại → khách gần nhất + chỉ đường
+   ============================================================ */
+var NEAR = { pos: null, all: false };
+function distKm(a1, o1, a2, o2) {
+  var r = Math.PI / 180, dA = (a2 - a1) * r, dO = (o2 - o1) * r;
+  var h = Math.sin(dA / 2) * Math.sin(dA / 2) + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin(dO / 2) * Math.sin(dO / 2);
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function fmtKm(k) { return k < 1 ? Math.round(k * 1000 / 10) * 10 + ' m' : (k < 10 ? k.toFixed(1).replace('.', ',') : Math.round(k)) + ' km'; }
+function nearMe() {
+  if (!navigator.geolocation) { toast('Thiết bị này không lấy được vị trí', 'err'); return; }
+  openModal('<div class="hd"><h2>🧭 Khách gần tôi</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div><div class="empty" id="nearBox">📍 Đang lấy vị trí của bạn…</div>');
+  navigator.geolocation.getCurrentPosition(function (p) {
+    NEAR.pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0) };
+    drawNear();
+  }, function (e) {
+    var b = $('nearBox'); if (!b) return;
+    b.innerHTML = e && e.code === 1 ? '⚠️ Chưa cho phép app dùng vị trí. Hãy bật quyền <b>Vị trí</b> cho trang này trong cài đặt trình duyệt rồi thử lại.' :
+      '⚠️ Không lấy được vị trí (' + esc((e && e.message) || 'hết thời gian') + '). Ra chỗ thoáng, bật GPS rồi thử lại.';
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+}
+function drawNear() {
+  var b = $('nearBox'), P = NEAR.pos; if (!b || !P) return;
+  var withLoc = S.customers.filter(hasLoc), noLoc = S.customers.length - withLoc.length;
+  var list = withLoc.filter(function (c) { return NEAR.all || !isRejected(c); })
+    .map(function (c) { return { c: c, d: distKm(P.lat, P.lng, Number(c.ViDo), Number(c.KinhDo)) }; })
+    .sort(function (a, b) { return a.d - b.d; }).slice(0, 30);
+  b.className = '';
+  b.innerHTML = '<div class="muted small" style="margin-bottom:6px">Vị trí của bạn (sai số ±' + P.acc + ' m) · 30 khách gần nhất' + (noLoc ? ' · ' + noLoc + ' khách chưa có vị trí nên không tính' : '') + '</div>' +
+    '<label style="display:flex;gap:8px;align-items:center;font-weight:500;margin:0 0 6px"><input type="checkbox" id="nearAll" style="width:auto;margin:0"' + (NEAR.all ? ' checked' : '') + '> Gồm cả khách đã từ chối</label>' +
+    (list.length ? list.map(function (x) {
+      var c = x.c, dir = 'https://www.google.com/maps/dir/?api=1&origin=' + P.lat + ',' + P.lng + '&destination=' + Number(c.ViDo) + ',' + Number(c.KinhDo);
+      return '<div class="near-it"><div class="d">' + fmtKm(x.d) + '</div><div class="i" data-act="nearOpen" data-id="' + esc(c.MaKH) + '"><div class="nm">' + esc(custName(c)) +
+        ' <span class="badge ' + stageClass(c.GiaiDoan) + '">' + esc(c.GiaiDoan) + '</span></div><div class="ln">📞 ' + esc(c.SoDienThoai) + (c.DiaChi ? ' · ' + esc(c.DiaChi) : '') + '</div></div>' +
+        '<div class="b"><a class="btn sm" href="tel:' + esc(digits(c.SoDienThoai)) + '" target="_top" title="Gọi">📞</a><a class="btn sm" href="' + esc(dir) + '" target="_blank" rel="noopener" title="Chỉ đường">🧭</a></div></div>';
+    }).join('') : '<div class="empty">Chưa có khách nào được lưu vị trí. Mở khách → bấm <b>📍 Lấy vị trí</b> khi đang ở nhà khách.</div>');
+  var a = $('nearAll'); if (a) a.onchange = function () { NEAR.all = this.checked; drawNear(); };
+}
+
+/* ============================================================
+   🎤 NÓI ĐỂ NHẬP (nhận giọng nói tiếng Việt của trình duyệt)
+   ============================================================ */
+var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+var MIC = { rec: null, id: '', base: '', fin: '' };
+function micBtn(id) { return SpeechRec ? '<button type="button" class="mic" data-act="mic" data-for="' + id + '" title="Nói để nhập (tiếng Việt)" aria-label="Nói để nhập">🎤</button>' : ''; }
+function micUi() {
+  document.querySelectorAll('.mic').forEach(function (b) { b.classList.toggle('on', !!MIC.rec && b.dataset.for === MIC.id); b.textContent = MIC.rec && b.dataset.for === MIC.id ? '⏹' : '🎤'; });
+  document.querySelectorAll('.mic-hint').forEach(function (h) { h.remove(); });
+  if (MIC.rec) { var el = $(MIC.id); if (el && el.parentNode) el.parentNode.insertAdjacentHTML('afterend', '<div class="mic-hint">🔴 Đang nghe… nói xong bấm ⏹ để dừng</div>'); }
+}
+function micStop() {
+  var r = MIC.rec; MIC.rec = null;
+  if (r) { try { r.stop(); } catch (e) {} }
+  micUi();
+}
+function micToggle(id) {
+  if (MIC.rec) { var same = MIC.id === id; micStop(); if (same) return; }
+  var el = $(id); if (!el || !SpeechRec) return;
+  var r = new SpeechRec();
+  r.lang = 'vi-VN'; r.continuous = true; r.interimResults = true;
+  MIC.rec = r; MIC.id = id; MIC.fin = '';
+  MIC.base = el.value && !/\s$/.test(el.value) ? el.value + ' ' : el.value;
+  var cap = function (t) { return !MIC.base.trim() || /[.!?]\s*$/.test(MIC.base) ? t.charAt(0).toUpperCase() + t.slice(1) : t; };
+  r.onresult = function (e) {
+    var tmp = '';
+    for (var i = e.resultIndex; i < e.results.length; i++) {
+      var tx = e.results[i][0].transcript;
+      if (e.results[i].isFinal) MIC.fin += (MIC.fin && !/\s$/.test(MIC.fin) ? ' ' : '') + tx.trim(); else tmp += tx;
+    }
+    var all = (MIC.fin + (tmp ? (MIC.fin ? ' ' : '') + tmp.trim() : '')).trim();
+    var box = $(MIC.id); if (box && all) box.value = MIC.base + cap(all);
+  };
+  r.onerror = function (e) {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('Chưa cho phép dùng micro. Bật quyền Micro cho trang này rồi thử lại.', 'err');
+    else if (e.error === 'network') toast('Nhận giọng nói cần có mạng', 'err');
+    else if (e.error !== 'no-speech' && e.error !== 'aborted') toast('Không nhận được giọng nói (' + e.error + ')', 'err');
+  };
+  r.onend = function () { if (MIC.rec === r) { MIC.rec = null; micUi(); } };
+  try { r.start(); } catch (e) { MIC.rec = null; toast('Không bật được micro', 'err'); }
+  micUi();
 }
 
 /* ============================================================
@@ -1857,6 +2094,10 @@ function renderList() {
     '<div class="filters">' +
     '<div class="list-top"><input type="search" id="fQ" placeholder="🔍 Tìm tên, SĐT, địa chỉ, mã KH..." value="' + esc(f.q) + '">' +
     '<button class="btn primary list-add" data-act="tab" data-tab="new">＋ Thêm khách hàng</button></div>' +
+    '<div class="list-bar"><div class="vsw" role="tablist">' + [['cards', '▦ Thẻ'], ['board', '▥ Giai đoạn'], ['table', '☰ Bảng']].map(function (v) {
+      return '<button class="' + (listView() === v[0] ? 'on' : '') + (v[0] === 'table' ? ' deskonly' : '') + '" data-act="listView" data-v="' + v[0] + '">' + v[1] + '</button>'; }).join('') + '</div>' +
+    '<span id="tcolsBox"></span></div>' +
+    '<div class="qchips" id="qChips"></div>' +
     '<div class="frow">' +
     '<select id="fStage">' + optionsKV([['', 'Mọi giai đoạn'], ['@care', 'Đang chăm sóc (tất cả)'], ['@won', 'Đã chốt (tất cả)']].concat((S.cfg.GiaiDoan || []).map(function (x) { return [x, x]; })), f.stage) + '</select>' +
     '<select id="fType">' + options(S.cfg.LoaiKH, f.type, 'Mọi loại khách') + '</select>' +
@@ -1879,9 +2120,41 @@ function renderList() {
 function optionsKV(pairs, sel) {
   return pairs.map(function (p) { return '<option value="' + esc(p[0]) + '"' + (p[0] === sel ? ' selected' : '') + '>' + esc(p[1]) + '</option>'; }).join('');
 }
+/* Kiểu xem: thẻ / bảng giai đoạn / dạng bảng (máy tính) */
+S.listView = load('sunCRM_listView') || 'cards';
+function isDesk() { return window.innerWidth >= 900; }
+function listView() { var v = S.listView; return v === 'table' && !isDesk() ? 'cards' : (['cards', 'board', 'table'].indexOf(v) >= 0 ? v : 'cards'); }
+/* Bộ lọc nhanh 1 chạm */
+function nearStages() { // "Sắp ký": 2 giai đoạn ngay trước giai đoạn chốt đầu tiên
+  var g = S.cfg.GiaiDoan || [], i = -1;
+  for (var k = 0; k < g.length; k++) if (isWon(g[k])) { i = k; break; }
+  return i > 0 ? g.slice(Math.max(0, i - 2), i).filter(function (x) { return stageClass(x) !== 'wait' && stageClass(x) !== 'bad'; }) : [];
+}
+function quickDefs() {
+  var t = todayStr(), in7 = addDays(7), d14 = addDays(-14), d7 = addDays(-6), ns = nearStages(), LC = null;
+  var lc = function (c) { if (!LC) LC = lastCareMap(); return LC[c.MaKH] || d10(c.NgayTao); };
+  var q = [
+    ['late', '⏰ Quá hẹn', 'Khách đang theo đã quá ngày hẹn liên hệ', function (c) { return !isClosed(c.GiaiDoan) && c.NgayLienHeTiep && c.NgayLienHeTiep < t; }],
+    ['stale', '💤 Chưa chăm sóc 14 ngày', 'Khách đang chăm sóc, 14 ngày qua chưa có ghi chép chăm sóc nào', function (c) { return isCaring(c) && lc(c) < d14; }],
+    ['near', '✍️ Sắp ký', 'Khách ở giai đoạn: ' + ns.join(', '), function (c) { return ns.indexOf(c.GiaiDoan) >= 0; }],
+    ['new', '🆕 Mới 7 ngày', 'Khách tạo trong 7 ngày qua', function (c) { return d10(c.NgayTao) >= d7; }]
+  ];
+  if (maintMonths()) q.push(['maint', '🔧 Đến hạn bảo trì', 'Khách đã bàn giao, đến hạn bảo trì trong 7 ngày tới (hoặc đã quá hạn)', function (c) { var d = maintDue(c); return d && d <= in7; }]);
+  if (!ns.length) q = q.filter(function (x) { return x[0] !== 'near'; });
+  return q;
+}
 function renderListItems() {
   var f = S.filter, q = fold(f.q).trim(), qd = digits(f.q), t = todayStr(), in7 = addDays(7);
+  var QD = quickDefs(), qf = null;
+  QD.forEach(function (x) { if (x[0] === f.quick) qf = x[3]; });
+  if (f.quick && !qf) f.quick = '';
+  var qc = $('qChips');
+  if (qc) qc.innerHTML = QD.map(function (x) {
+    var n = S.customers.filter(x[3]).length;
+    return '<button class="' + (f.quick === x[0] ? 'on' : '') + '" data-act="quick" data-q="' + x[0] + '" title="' + esc(x[2]) + '">' + x[1] + '<b>' + n + '</b></button>';
+  }).join('');
   var list = S.customers.filter(function (c) {
+    if (qf && !qf(c)) return false;
     if (f.stage && !stageMatch(c, f.stage)) return false;
     if (f.type && c.LoaiKH !== f.type) return false;
     if (f.staff && String(c.NhanVienPhuTrach).toLowerCase() !== f.staff) return false;
@@ -1907,6 +2180,10 @@ function renderListItems() {
     return ra - rb || String(b.NgayCapNhat).localeCompare(String(a.NgayCapNhat)) || (Number(b.CapNhatMs) || 0) - (Number(a.CapNhatMs) || 0);
   });
   $('fCount').textContent = list.length + ' khách hàng';
+  var mode = listView(), tb = $('tcolsBox');
+  if (tb) tb.innerHTML = mode === 'table' ? tcolsHtml() : '';
+  if (mode === 'board') { S.listAll = list; $('listBox').innerHTML = list.length ? boardHtml(list) : '<div class="empty">Không có khách hàng phù hợp.</div>'; bindBoard(); if (listObs) { listObs.disconnect(); listObs = null; } return; }
+  if (mode === 'table') { renderTable(list); return; }
   // Hiện dần: vẽ 100 khách đầu, cuộn gần cuối thì vẽ tiếp (danh sách vài nghìn khách vẫn mở tức thì)
   S.listAll = list;
   var n = Math.min(list.length, Math.max(LIST_PAGE, S.listN || LIST_PAGE));
@@ -1916,15 +2193,145 @@ function renderListItems() {
   watchListMore();
 }
 var LIST_PAGE = 100, listObs = null;
+/* ---------- Bảng giai đoạn (Kanban) ---------- */
+S.boardMore = {};
+var BOARD_PAGE = 30;
+function canDragBoard() { return !isTech() && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); }
+function boardCard(c) {
+  var t = todayStr(), due = '', md = maintDue(c), drag = canDragBoard() && !c._pending && !/^TMP/.test(c.MaKH);
+  if (c.NgayLienHeTiep && !isClosed(c.GiaiDoan)) due = '<span class="due ' + (c.NgayLienHeTiep < t ? 'late' : c.NgayLienHeTiep === t ? 'today' : '') + '">⏰ ' + fmtDate(c.NgayLienHeTiep).slice(0, 5) + '</span>';
+  else if (md) due = '<span class="due ' + (md < t ? 'late' : md === t ? 'today' : '') + '">🔧 ' + fmtDate(md).slice(0, 5) + '</span>';
+  return '<div class="bcard" data-act="open" data-id="' + esc(c.MaKH) + '"' + (drag ? ' draggable="true"' : '') + '>' +
+    '<div class="nm">' + (c._pending ? '⏳ ' : '') + (c.LoaiKH === BIZ ? '🏭 ' : '🏠 ') + esc(custName(c)) + '</div>' +
+    '<div class="ln">📞 ' + esc(c.SoDienThoai) + (c.DiaChi || c.TinhThanh ? ' · ' + esc(c.DiaChi || c.TinhThanh) : '') + '</div>' +
+    ((due || seesAll() || Number(c.CongSuatDuKien_kWp)) ? '<div class="ln">' + due + (Number(c.CongSuatDuKien_kWp) ? (due ? ' · ' : '') + fmtNum(c.CongSuatDuKien_kWp) + ' kWp' : '') +
+      (seesAll() ? ((due || Number(c.CongSuatDuKien_kWp)) ? ' · ' : '') + '👤 ' + esc(staffName(c.NhanVienPhuTrach)) : '') + '</div>' : '') + '</div>';
+}
+function boardHtml(list) {
+  var stages = (S.cfg.GiaiDoan || []).slice(), by = {};
+  list.forEach(function (c) { if (stages.indexOf(c.GiaiDoan) < 0) stages.push(c.GiaiDoan); (by[c.GiaiDoan] = by[c.GiaiDoan] || []).push(c); });
+  if (S.filter.stage || S.filter.quick) stages = stages.filter(function (st) { return (by[st] || []).length; }); // đang lọc: chỉ hiện cột có khách
+  return '<div class="board' + (canDragBoard() ? ' dnd' : '') + '" id="board">' + stages.map(function (st) {
+    var arr = by[st] || [], kwp = arr.reduce(function (a, c) { return a + (Number(c.CongSuatDuKien_kWp) || 0); }, 0), lim = S.boardMore[st] ? arr.length : BOARD_PAGE;
+    return '<div class="bcol" data-stage="' + esc(st) + '"><div class="bhd"><span class="badge ' + stageClass(st) + '">' + esc(st) + '</span><b>' + arr.length + '</b>' +
+      (kwp ? '<span class="muted small">' + fmtNum(Math.round(kwp * 10) / 10) + ' kWp</span>' : '') + '</div>' +
+      arr.slice(0, lim).map(boardCard).join('') +
+      (arr.length > lim ? '<button class="btn sm block" data-act="boardMore" data-stage="' + esc(st) + '">Xem thêm ' + (arr.length - lim) + ' khách</button>' : '') +
+      (arr.length ? '' : '<div class="bempty">Chưa có khách</div>') + '</div>';
+  }).join('') + '</div>' + (canDragBoard() ? '<div class="muted small" style="margin-top:4px">💡 Kéo thẻ khách sang cột khác để chuyển giai đoạn.</div>' : '');
+}
+function bindBoard() {
+  var b = $('board'); if (!b || !canDragBoard()) return;
+  var drag = '';
+  b.addEventListener('dragstart', function (e) {
+    var card = e.target.closest && e.target.closest('.bcard'); if (!card) return;
+    drag = card.dataset.id; card.classList.add('dragging');
+    try { e.dataTransfer.setData('text/plain', drag); e.dataTransfer.effectAllowed = 'move'; } catch (x) {}
+  });
+  b.addEventListener('dragend', function (e) {
+    var card = e.target.closest && e.target.closest('.bcard'); if (card) card.classList.remove('dragging');
+    b.querySelectorAll('.bcol.over').forEach(function (x) { x.classList.remove('over'); });
+  });
+  b.addEventListener('dragover', function (e) {
+    var col = e.target.closest && e.target.closest('.bcol'); if (!col || !drag) return;
+    e.preventDefault();
+    b.querySelectorAll('.bcol.over').forEach(function (x) { if (x !== col) x.classList.remove('over'); });
+    col.classList.add('over');
+  });
+  b.addEventListener('drop', function (e) {
+    var col = e.target.closest && e.target.closest('.bcol'); if (!col) return;
+    e.preventDefault(); col.classList.remove('over');
+    var ma = drag || (e.dataTransfer && e.dataTransfer.getData('text/plain')); drag = '';
+    if (ma) boardMove(ma, col.dataset.stage);
+  });
+}
+// Thả thẻ sang cột khác → mở hộp "Chuyển giai đoạn" đã chọn sẵn giai đoạn mới (ghi chú, hẹn tiếp, lý do từ chối như thường)
+function boardMove(ma, st) {
+  var c = S.customers.filter(function (x) { return x.MaKH === ma; })[0];
+  if (!c || c.GiaiDoan === st || (S.cfg.GiaiDoan || []).indexOf(st) < 0) return;
+  S.detail = { customer: c, logs: S.logs[ma] || [] };
+  openLogForm('stage'); pickStage(st);
+}
+/* ---------- Dạng bảng (máy tính) ---------- */
+var TBL_COLS = [
+  ['name', 'Khách hàng', function (c) { return custName(c); }],
+  ['phone', 'SĐT', function (c) { return c.SoDienThoai; }],
+  ['addr', 'Địa chỉ', function (c) { return c.DiaChi || c.TinhThanh || ''; }],
+  ['stage', 'Giai đoạn', function (c) { return c.GiaiDoan; }],
+  ['staff', 'Phụ trách', function (c) { return staffName(c.NhanVienPhuTrach); }],
+  ['hen', 'Hẹn liên hệ', function (c) { return isClosed(c.GiaiDoan) ? '' : d10(c.NgayLienHeTiep); }],
+  ['care', 'Chăm sóc cuối', function (c, LC) { return LC[c.MaKH] || ''; }],
+  ['created', 'Ngày tạo', function (c) { return d10(c.NgayTao); }],
+  ['kwp', 'kWp', function (c) { return Number(c.CongSuatDuKien_kWp) || 0; }],
+  ['bill', 'Tiền điện/tháng', function (c) { return Number(c.TienDienThang) || 0; }],
+  ['src', 'Nguồn khách', function (c) { return c.NguonKhach || ''; }],
+  ['type', 'Loại khách', function (c) { return c.LoaiKH === BIZ ? 'Doanh nghiệp' : 'Hộ gia đình'; }],
+  ['maint', 'Bảo trì lần tới', function (c) { return maintDue(c); }]
+];
+var TBL_DEF = ['name', 'phone', 'addr', 'stage', 'staff', 'hen', 'care', 'created'];
+S.tbl = { k: '', dir: 1, LC: null };
+function tblCols() {
+  var v = null; try { v = JSON.parse(load('sunCRM_tblCols') || 'null'); } catch (e) {}
+  var cols = Array.isArray(v) && v.length ? v : TBL_DEF;
+  return TBL_COLS.filter(function (c) { return cols.indexOf(c[0]) >= 0 && (c[0] !== 'staff' || seesAll()) && (c[0] !== 'maint' || maintMonths()); });
+}
+function tcolsHtml() {
+  var on = tblCols().map(function (c) { return c[0]; });
+  return '<details class="tcols" id="tcols"><summary>⚙️ Chọn cột</summary><div class="box">' + TBL_COLS.filter(function (c) { return (c[0] !== 'staff' || seesAll()) && (c[0] !== 'maint' || maintMonths()); }).map(function (c) {
+    return '<label><input type="checkbox" data-col="' + c[0] + '"' + (on.indexOf(c[0]) >= 0 ? ' checked' : '') + (c[0] === 'name' ? ' disabled' : '') + '> ' + c[1] + '</label>';
+  }).join('') + '</div></details>';
+}
+function tblCell(k, c, v) {
+  if (k === 'name') return '<td><b>' + (c._pending ? '⏳ ' : '') + esc(v) + '</b></td>';
+  if (k === 'stage') return '<td><span class="badge ' + stageClass(v) + '">' + esc(v) + '</span></td>';
+  if (k === 'hen' || k === 'maint') { var t = todayStr(); return '<td' + (v && v < t ? ' style="color:var(--red);font-weight:700"' : v === t ? ' style="color:#c2410c;font-weight:700"' : '') + '>' + esc(fmtDate(v)) + '</td>'; }
+  if (k === 'care' || k === 'created') return '<td>' + esc(fmtDate(v)) + '</td>';
+  if (k === 'kwp' || k === 'bill') return '<td class="num">' + (v ? fmtNum(v) : '') + '</td>';
+  return '<td>' + esc(v) + '</td>';
+}
+function tblRow(c) {
+  var LC = S.tbl.LC || {};
+  return '<tr data-act="open" data-id="' + esc(c.MaKH) + '">' + tblCols().map(function (col) { return tblCell(col[0], c, col[2](c, LC)); }).join('') + '</tr>';
+}
+function renderTable(list) {
+  var cols = tblCols(), T = S.tbl;
+  T.LC = (cols.some(function (c) { return c[0] === 'care'; }) || T.k === 'care') ? lastCareMap() : {};
+  if (T.k) {
+    var col = TBL_COLS.filter(function (c) { return c[0] === T.k; })[0];
+    if (col) {
+      var val = function (c) { return col[2](c, T.LC); };
+      list = list.slice().sort(function (a, b) {
+        var x = val(a), y = val(b);
+        if (x === '' && y !== '') return 1; if (y === '' && x !== '') return -1; // ô trống luôn xuống cuối
+        return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'vi')) * T.dir;
+      });
+    }
+  }
+  S.listAll = list;
+  var n = Math.min(list.length, Math.max(LIST_PAGE, S.listN || LIST_PAGE)); S.listN = n;
+  $('listBox').innerHTML = list.length ? '<div class="tbl-wrap"><table class="ctbl"><thead><tr>' + cols.map(function (c) {
+      return '<th data-act="tblSort" data-k="' + c[0] + '">' + c[1] + (T.k === c[0] ? '<span class="ar">' + (T.dir > 0 ? '▲' : '▼') + '</span>' : '') + '</th>';
+    }).join('') + '</tr></thead><tbody id="tblBody">' + list.slice(0, n).map(tblRow).join('') + '</tbody></table></div>' + listMoreHtml() :
+    '<div class="empty">Không có khách hàng phù hợp.</div>';
+  watchListMore();
+  var box = $('tcols');
+  if (box) box.addEventListener('change', function (e) {
+    var cb = e.target; if (!cb || !cb.dataset.col) return;
+    var on = []; box.querySelectorAll('input[data-col]').forEach(function (x) { if (x.checked) on.push(x.dataset.col); });
+    if (on.indexOf('name') < 0) on.unshift('name');
+    store('sunCRM_tblCols', JSON.stringify(on));
+    var keep = box.open; renderListItems(); var nb = $('tcols'); if (nb && keep) nb.open = true;
+  });
+}
 function listMoreHtml() {
   var left = (S.listAll || []).length - (S.listN || 0);
   return left > 0 ? '<div id="listMore" class="empty" style="padding:14px"><button class="btn" data-act="listMore">Xem thêm ' + Math.min(left, LIST_PAGE) + ' / còn ' + left + ' khách</button></div>' : '';
 }
 function listMore() {
-  var all = S.listAll || [], box = $('listCards'); if (!box) return;
+  var all = S.listAll || [], tbl = $('tblBody'), box = tbl || $('listCards'); if (!box) return;
   var from = S.listN, to = Math.min(all.length, from + LIST_PAGE);
   if (to <= from) return;
-  box.insertAdjacentHTML('beforeend', all.slice(from, to).map(custCard).join(''));
+  box.insertAdjacentHTML('beforeend', all.slice(from, to).map(tbl ? tblRow : custCard).join(''));
   S.listN = to;
   var m = $('listMore'); if (m) m.outerHTML = listMoreHtml();
   watchListMore();
@@ -1944,7 +2351,7 @@ var LABELS = {
   SoDienThoai: 'Số điện thoại', Zalo: 'Zalo', Email: 'Email', DiaChi: 'Địa chỉ', TinhThanh: 'Tỉnh / thành', NguonKhach: 'Nguồn khách',
   TienDienThang: 'Tiền điện / tháng', SanLuongThang_kWh: 'Điện dùng / tháng', LoaiDien: 'Loại điện', GioHoatDong: 'Giờ hoạt động',
   LoaiMai: 'Loại mái', DienTichMai_m2: 'Diện tích mái', CongSuatDuKien_kWp: 'Công suất dự kiến', GiaiDoan: 'Giai đoạn', LyDoTuChoi: 'Lý do từ chối',
-  NhanVienPhuTrach: 'Phụ trách', NgayLienHeTiep: 'Hẹn liên hệ', GhiChu: 'Ghi chú', NgayTao: 'Ngày tạo', NgayCapNhat: 'Cập nhật'
+  NhanVienPhuTrach: 'Phụ trách', NgayLienHeTiep: 'Hẹn liên hệ', GhiChu: 'Ghi chú', NgayTao: 'Ngày tạo', NgayCapNhat: 'Cập nhật', BaoTriTiep: 'Bảo trì lần tới'
 };
 function fieldText(k, v) {
   if (v === '' || v == null) return '';
@@ -1953,6 +2360,7 @@ function fieldText(k, v) {
   if (k === 'DienTichMai_m2') return fmtNum(v) + ' m²';
   if (k === 'CongSuatDuKien_kWp') return fmtNum(v) + ' kWp';
   if (k === 'NhanVienPhuTrach') return staffName(v);
+  if (k === 'BaoTriTiep') return maintMonths() ? fmtDate(String(v).slice(0, 10)) : '';
   if (k === 'NgayLienHeTiep' || k === 'NgayTao' || k === 'NgayCapNhat') return fmtDate(v);
   return v;
 }
@@ -2192,11 +2600,19 @@ function renderDetail() {
   renderDetailInner();
   if (S.detail && S.detail.customer) watchThumbs(S.detail.customer.MaKH);
 }
+function maintBox(c) {
+  if (!maintMonths() || !isHandover(c)) return '';
+  var d = maintDue(c), t = todayStr(), late = d && d < t;
+  var txt = d ? 'Bảo trì lần tới: <b>' + esc(fmtDate(d)) + '</b>' + (late ? ' <span style="color:var(--red);font-weight:700">(quá hạn ' + daysBetween(d, t) + ' ngày)</span>' : d === t ? ' <b style="color:#c2410c">(hôm nay)</b>' : ' <span class="muted">(còn ' + daysBetween(t, d) + ' ngày)</span>')
+    : 'Chưa có lịch bảo trì';
+  return '<div class="maint-box' + (late ? ' late' : '') + '"><span>🔧 ' + txt + '<br><span class="muted small">Định kỳ ' + maintMonths() + ' tháng / lần</span></span>' +
+    (isTech() ? '' : '<button class="btn sm" data-act="maintForm">🔧 Ghi bảo trì</button>') + '</div>';
+}
 function renderDetailInner() {
   var c = S.detail.customer, logsLoading = !S.detail.logs, logs = S.detail.logs || [], admin = S.user.role === 'admin';
   var keys = ['MaKH', 'LoaiKH', 'HoTen', 'TenDoanhNghiep', 'MaSoThue', 'ChucVu', 'SoDienThoai', 'Zalo', 'Email', 'DiaChi', 'TinhThanh', 'NguonKhach',
     'TienDienThang', 'SanLuongThang_kWh', 'LoaiDien', 'GioHoatDong', 'LoaiMai', 'DienTichMai_m2', 'CongSuatDuKien_kWp', 'LyDoTuChoi',
-    'NgayLienHeTiep', 'NhanVienPhuTrach', 'GhiChu', 'NgayTao', 'NgayCapNhat'];
+    'NgayLienHeTiep', 'BaoTriTiep', 'NhanVienPhuTrach', 'GhiChu', 'NgayTao', 'NgayCapNhat'];
   var kv = keys.map(function (k) { var v = fieldText(k, c[k]); return v === '' ? '' : '<div>' + LABELS[k] + '</div><div>' + esc(v) + '</div>'; }).join('');
   var zalo = digits(c.Zalo || c.SoDienThoai), map = mapUrl(c);
   var tl = logs.map(function (l) {
@@ -2223,6 +2639,7 @@ function renderDetailInner() {
     (isTech() ? '<div class="tech-note">👷 Vai trò Kỹ thuật: xem thông tin và thêm ảnh / video / PDF cho khách này.</div>' : '') +
     '<div class="row act2" style="gap:8px;margin:0 0 10px"><button class="btn primary block" data-act="logForm">📝 Ghi chăm sóc</button>' +
     '<button class="btn block stage-btn" data-act="stageForm">🔀 Chuyển giai đoạn</button></div>' +
+    maintBox(c) +
     '<div class="card"><div class="kv">' + kv + '</div></div>' +
     filesHtml(c) +
     '</div><div class="detail-side">' +
@@ -3413,11 +3830,16 @@ function renderForm() {
     '<div id="wrapLyDo" class="' + (stage === rejectStage() ? '' : 'hidden') + '">' + sel('LyDoTuChoi', 'Lý do từ chối', S.cfg.LyDoTuChoi, '— Chọn lý do —') + '</div>' +
     (admin ? '<div><label for="f_NhanVienPhuTrach">Nhân viên phụ trách</label><select id="f_NhanVienPhuTrach">' +
       optionsKV(staffUsers().map(function (u) { return [u.email, u.name + ' (' + u.email + ')']; }), String(fv('NhanVienPhuTrach') || S.user.email).toLowerCase()) + '</select></div>' : '') +
-    '<label for="f_GhiChu">Ghi chú</label><textarea id="f_GhiChu" placeholder="Hoàn cảnh, mối quan tâm của khách...">' + esc(fv('GhiChu')) + '</textarea></div>' +
+    (maintMonths() ? '<div id="wrapBaoTri" class="' + (handoverStages().indexOf(stage) >= 0 ? '' : 'hidden') + '">' + inp('BaoTriTiep', '🔧 Bảo trì lần tới', { type: 'date', value: String(fv('BaoTriTiep') || '').slice(0, 10) }) +
+      '<div class="muted small">Để trống: app tự đặt sau ' + maintMonths() + ' tháng kể từ ngày bàn giao.</div></div>' : '') +
+    '<label for="f_GhiChu">Ghi chú</label><div class="mic-wrap"><textarea id="f_GhiChu" placeholder="Hoàn cảnh, mối quan tâm của khách...">' + esc(fv('GhiChu')) + '</textarea>' + micBtn('f_GhiChu') + '</div></div>' +
 
     '<div class="savebar"><button class="btn" data-act="cancelForm">Hủy</button><button class="btn primary" data-act="saveForm">💾 Lưu khách hàng</button></div>';
 
-  $('f_GiaiDoan').addEventListener('change', function () { $('wrapLyDo').classList.toggle('hidden', this.value !== rejectStage()); });
+  $('f_GiaiDoan').addEventListener('change', function () {
+    $('wrapLyDo').classList.toggle('hidden', this.value !== rejectStage());
+    var w = $('wrapBaoTri'); if (w) w.classList.toggle('hidden', handoverStages().indexOf(this.value) < 0);
+  });
   // Kiểm tra trùng khi đang nhập
   S.dup = { exact: [], similar: [], checkedPhone: '', seq: (S.dup && S.dup.seq) || 0 };
   ['f_SoDienThoai', 'f_Zalo'].forEach(function (id) {
@@ -3727,15 +4149,15 @@ window.addEventListener('popstate', function () {
   scheduleNav();
 });
 function openModal(html) { $('modalBody').innerHTML = html; $('modal').classList.remove('hidden'); scheduleNav(); }
-function closeModal() { S.vw = null; if (S.pk) { pkClear(); S.pk = null; } dropClear(); if (typeof recStop === 'function') recStop(); if (typeof camStop === 'function') camStop(); $('modal').classList.add('hidden'); $('modal').classList.remove('fullview'); $('modal').classList.remove('camon'); document.body.classList.remove('camon'); $('modalBody').innerHTML = ''; scheduleNav(); }
+function closeModal() { S.vw = null; if (S.pk) { pkClear(); S.pk = null; } dropClear(); if (typeof recStop === 'function') recStop(); if (typeof camStop === 'function') camStop(); if (typeof micStop === 'function' && MIC.rec) micStop(); $('modal').classList.add('hidden'); $('modal').classList.remove('fullview'); $('modal').classList.remove('camon'); document.body.classList.remove('camon'); $('modalBody').innerHTML = ''; scheduleNav(); }
 /* 2 thao tác riêng: 📝 Ghi chăm sóc (giữ nguyên giai đoạn) và 🔀 Chuyển giai đoạn (ghi chú không bắt buộc) */
 function openStageForm() { openLogForm('stage'); }
 function openLogForm(mode) {
-  var c = S.detail.customer, stage = mode === 'stage';
-  S.logMode = stage ? 'stage' : 'care';
+  var c = S.detail.customer, stage = mode === 'stage', maint = mode === 'maint';
+  S.logMode = stage ? 'stage' : maint ? 'maint' : 'care';
   var henCu = c.NgayLienHeTiep && String(c.NgayLienHeTiep).slice(0, 10) >= todayStr() ? String(c.NgayLienHeTiep).slice(0, 10) : '';
   openModal(
-    '<div class="hd"><h2>' + (stage ? '🔀 Chuyển giai đoạn' : '📝 Ghi chăm sóc') + '</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>' +
+    '<div class="hd"><h2>' + (stage ? '🔀 Chuyển giai đoạn' : maint ? '🔧 Ghi bảo trì' : '📝 Ghi chăm sóc') + '</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>' +
     '<div class="muted small">' + esc(custName(c)) + ' · ' + esc(c.MaKH) + (stage ? ' · đang ở <b>' + esc(c.GiaiDoan) + '</b>' : '') + '</div>' +
     (stage ?
       '<label>Chuyển sang <span class="req">*</span></label><div class="stg-chips" id="l_Chips">' + S.cfg.GiaiDoan.map(function (g) {
@@ -3743,17 +4165,22 @@ function openLogForm(mode) {
       }).join('') + '</div><input type="hidden" id="l_GiaiDoan" value="">' +
       '<div id="l_purgeWarn" class="purge-note hidden"></div>' +
       '<div id="l_wrapLyDo" class="hidden"><label for="l_LyDo">Lý do từ chối <span class="req">*</span></label><select id="l_LyDo">' + options(S.cfg.LyDoTuChoi, c.LyDoTuChoi, '— Chọn lý do —') + '</select></div>' +
-      '<label for="l_NoiDung">Ghi chú <span class="muted">(không bắt buộc)</span></label><textarea id="l_NoiDung" placeholder="vd: Khách đồng ý báo giá, hẹn ký hợp đồng thứ 2"></textarea>'
+      '<label for="l_NoiDung">Ghi chú <span class="muted">(không bắt buộc)</span></label><div class="mic-wrap"><textarea id="l_NoiDung" placeholder="vd: Khách đồng ý báo giá, hẹn ký hợp đồng thứ 2"></textarea>' + micBtn('l_NoiDung') + '</div>'
+    : maint ?
+      '<input type="hidden" id="l_HinhThuc" value="' + MAINT_HT + '">' +
+      '<label for="l_NoiDung">Đã làm gì <span class="req">*</span></label><div class="mic-wrap"><textarea id="l_NoiDung" placeholder="vd: Vệ sinh tấm pin, kiểm tra inverter, siết lại đầu nối MC4…"></textarea>' + micBtn('l_NoiDung') + '</div>' +
+      '<label for="l_KetQua">Tình trạng hệ thống / cần làm thêm</label><input id="l_KetQua" placeholder="vd: Hệ thống chạy tốt, sản lượng bình thường">' +
+      '<div class="muted small" style="margin-top:6px">Lưu xong, lần bảo trì tới tự đặt sau ' + maintMonths() + ' tháng: <b>' + esc(fmtDate(addMonthsStr(todayStr(), maintMonths()))) + '</b></div>'
     :
       '<label for="l_HinhThuc">Hình thức</label><select id="l_HinhThuc">' + options(S.cfg.HinhThuc, S.cfg.HinhThuc[0]) + '</select>' +
-      '<label for="l_NoiDung">Nội dung trao đổi <span class="req">*</span></label><textarea id="l_NoiDung" placeholder="Khách hỏi gì, quan tâm điều gì..."></textarea>' +
+      '<label for="l_NoiDung">Nội dung trao đổi <span class="req">*</span></label><div class="mic-wrap"><textarea id="l_NoiDung" placeholder="Khách hỏi gì, quan tâm điều gì..."></textarea>' + micBtn('l_NoiDung') + '</div>' +
       '<label for="l_KetQua">Kết quả / bước tiếp theo</label><input id="l_KetQua" placeholder="vd: Hẹn khảo sát mái sáng thứ 7">' +
       '<div class="muted small" style="margin-top:6px">Giai đoạn giữ nguyên: <b>' + esc(c.GiaiDoan) + '</b> — muốn đổi thì dùng nút 🔀 Chuyển giai đoạn.</div>') +
     '<label for="l_Hen">Hẹn liên hệ tiếp</label><input id="l_Hen" type="date" value="' + (stage ? henCu : '') + '">' +
     '<div class="quick">' + [[1, 'Mai'], [3, '+3 ngày'], [7, '+1 tuần'], [14, '+2 tuần'], [30, '+1 tháng']].map(function (q) {
       return '<button type="button" data-act="quickDate" data-days="' + q[0] + '">' + q[1] + '</button>'; }).join('') +
     '<button type="button" data-act="quickDate" data-days="">Không hẹn</button></div>' +
-    '<button class="btn primary block" data-act="saveLog" id="l_Save"' + (stage ? ' disabled' : '') + '>' + (stage ? '🔀 Chọn giai đoạn mới' : '💾 Lưu ghi chép') + '</button>');
+    '<button class="btn primary block" data-act="saveLog" id="l_Save"' + (stage ? ' disabled' : '') + '>' + (stage ? '🔀 Chọn giai đoạn mới' : maint ? '🔧 Lưu bảo trì' : '💾 Lưu ghi chép') + '</button>');
   if (!stage) setTimeout(function () { var el = $('l_NoiDung'); if (el) el.focus(); }, 50);
 }
 function pickStage(v) {
@@ -3790,6 +4217,9 @@ function saveLog() {
     GiaiDoanSau: d.GiaiDoanSau !== c.GiaiDoan ? d.GiaiDoanSau : '', NgayHenTiep: d.NgayHenTiep, NguoiGhi: S.user.email, _pending: true };
   var newC = Object.assign({}, c, { GiaiDoan: d.GiaiDoanSau, LyDoTuChoi: d.GiaiDoanSau === rejectStage() ? d.LyDoTuChoi : '',
     NgayLienHeTiep: d.NgayHenTiep, NgayCapNhat: nowStr });
+  // Bảo trì / vừa bàn giao: tính trước ngày bảo trì tới (máy chủ tính lại y như vậy)
+  if (maintMonths() && d.HinhThuc === MAINT_HT) newC.BaoTriTiep = addMonthsStr(todayStr(), maintMonths());
+  else if (maintMonths() && isHandover(newC) && !isHandover(c) && !c.BaoTriTiep) newC.BaoTriTiep = addMonthsStr(todayStr(), maintMonths());
   upsertLocal(newC); S.logs[ma] = [temp].concat(prevLogs);
   S.detail = { customer: newC, logs: S.logs[ma] }; closeModal(); render();
   S.pendingSaves = (S.pendingSaves || 0) + 1;
@@ -3898,6 +4328,7 @@ function renderMap() {
     '<select id="mType">' + options(S.cfg.LoaiKH, f.type, 'Mọi loại khách') + '</select>' +
     (admin ? '<select id="mStaff">' + optionsKV([['', 'Mọi nhân viên']].concat(staffUsers().map(function (u) { return [u.email, u.name]; })), f.staff) + '</select>' : '') +
     '<button class="btn sm" data-act="locateMe">📍 Vị trí của tôi</button>' +
+    '<button class="btn sm primary" data-act="nearMe">🧭 Khách gần tôi</button>' +
     '</div><div class="map-info small muted" id="mapInfo"></div></div>' +
     '<div id="map" class="map"><div class="map-loading">Đang tải bản đồ…</div></div>' +
     '<div class="legend small">' + legend + '</div>';
@@ -4341,6 +4772,16 @@ var ACTIONS = {
   dropBig: function (ds) { if (!S.drop) return; S.drop.big = +ds.i === S.drop.big ? -1 : +ds.i; drawDrop(); },
   listMore: function () { listMore(); },
   todayMode: function (ds) { S.todayMode = ds.m; store('sunCRM_todayMode', ds.m); render(); if (ds.m === 'cal') drawCal(); },
+  actRange: function (ds) { S.act.range = ds.r; S.act.n = 150; drawAct(); },
+  actMore: function () { S.act.n += 150; drawAct(); },
+  listView: function (ds) { S.listView = ds.v; store('sunCRM_listView', ds.v); S.listN = LIST_PAGE; renderList(); },
+  quick: function (ds) { S.filter.quick = S.filter.quick === ds.q ? '' : ds.q; S.listN = LIST_PAGE; if (ds.q === 'stale') loadCare(); renderListItems(); },
+  boardMore: function (ds) { S.boardMore[ds.stage] = true; renderListItems(); },
+  tblSort: function (ds) { if (S.tbl.k === ds.k) S.tbl.dir = -S.tbl.dir; else { S.tbl.k = ds.k; S.tbl.dir = ['care', 'created', 'kwp', 'bill'].indexOf(ds.k) >= 0 ? -1 : 1; } S.listN = LIST_PAGE; renderListItems(); },
+  nearMe: function () { nearMe(); },
+  nearOpen: function (ds) { closeModal(); openCustomer(ds.id); },
+  mic: function (ds) { micToggle(ds.for); },
+  maintForm: function () { openLogForm('maint'); },
   calMode: function (ds) { S.cal.mode = ds.m; store('sunCRM_calMode', ds.m); S.cal.ref = S.cal.sel || todayStr(); drawCal(); },
   calNav: function (ds) { calNav(+ds.d); },
   calToday: function () { S.cal.ref = S.cal.sel = todayStr(); drawCal(); },
