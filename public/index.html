@@ -4307,12 +4307,20 @@ function ensureVectorBase() {
   MAP.vector.catch(function () { MAP.vector = null; });
   return MAP.vector;
 }
+/** Giai đoạn KHÔNG hiện trên bản đồ: Ký hợp đồng, Đã bàn giao, Từ chối.
+    Muốn đổi: thêm dòng Khoa = AnTrenBanDo trong sheet CauHinh, các giai đoạn cách nhau bằng dấu ; */
+function mapHiddenStages() {
+  var v = S.cfg && S.cfg.AnTrenBanDo;
+  if (v) return (Array.isArray(v) ? v : String(v).split(';')).map(function (s) { return String(s).trim(); }).filter(String);
+  return ['Ký hợp đồng'].concat(S.cfg.GiaiDoanBanGiao || ['Đã bàn giao'], S.cfg.GiaiDoanTuChoi || ['Từ chối']);
+}
+function hiddenOnMap(c) { return mapHiddenStages().indexOf(c.GiaiDoan) >= 0; }
 function mapList() {
   var f = MAP.filter;
   return S.customers.filter(function (c) {
     if (f.stage && !stageMatch(c, f.stage)) return false;
-    // Khách "Từ chối" không hiện trên bản đồ (trừ khi chọn lọc đúng giai đoạn Từ chối)
-    if (!f.stage && isRejected(c)) return false;
+    // Khách Ký hợp đồng / Đã bàn giao / Từ chối không hiện trên bản đồ (trừ khi chọn lọc đúng giai đoạn đó)
+    if (!f.stage && hiddenOnMap(c)) return false;
     if (f.type && c.LoaiKH !== f.type) return false;
     if (f.staff && String(c.NhanVienPhuTrach).toLowerCase() !== f.staff) return false;
     return true;
@@ -4438,10 +4446,15 @@ function drawMarkers(fit) {
   MAP.map.addLayer(MAP.layer);
   if (fit && pts.length) MAP.map.fitBounds(pts, { padding: [40, 40], maxZoom: 16 });
   var noLoc = list.length - withLoc.length;
-  var hidRej = MAP.filter.stage ? 0 : S.customers.filter(function (c) { return isRejected(c) && hasLoc(c); }).length;
+  var hidden = MAP.filter.stage ? 0 : S.customers.filter(function (c) {
+    if (!hiddenOnMap(c) || !hasLoc(c)) return false;
+    if (MAP.filter.type && c.LoaiKH !== MAP.filter.type) return false;
+    if (MAP.filter.staff && String(c.NhanVienPhuTrach).toLowerCase() !== MAP.filter.staff) return false;
+    return true;
+  }).length;
   $('mapInfo').innerHTML = 'Đang hiện <b>' + withLoc.length + '</b> khách có vị trí' +
     (noLoc ? ' · <a href="#" data-act="showNoLoc">' + noLoc + ' khách chưa có vị trí</a>' : '') +
-    (hidRej ? ' · <span class="muted">đã ẩn ' + hidRej + ' khách Từ chối</span>' : '');
+    (hidden ? ' · <span class="muted">đã ẩn ' + hidden + ' khách ' + esc(mapHiddenStages().join(' / ')) + '</span>' : '');
 }
 function locateMe() {
   if (!MAP.map) return;
