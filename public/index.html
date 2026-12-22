@@ -2652,9 +2652,9 @@ function renderDetailInner() {
 }
 
 /* ============================================================
-   ẢNH, VIDEO & PDF CỦA KHÁCH: ảnh không giới hạn (mỗi lần thêm tối đa 50) + 10 video + 5 PDF. Ảnh được nén trên máy trước khi gửi.
+   ẢNH, VIDEO & PDF CỦA KHÁCH: ảnh không giới hạn (mỗi lần thêm tối đa 50) + 30 video + 5 PDF. Ảnh được nén trên máy trước khi gửi.
    ============================================================ */
-var FILE_MAX_IMG = Infinity, IMG_BATCH = 50, IMG_SHOW = 12, FILE_MAX_PDF = 5, FILE_MAX_VIDEO = 10, PDF_MAX = 20 * 1024 * 1024, VIDEO_MAX = 30 * 1024 * 1024, VIDEO_MAX_SEC = 90;
+var FILE_MAX_IMG = Infinity, IMG_BATCH = 50, IMG_SHOW = 12, FILE_MAX_PDF = 5, FILE_MAX_VIDEO = 30, PDF_MAX = 20 * 1024 * 1024, VIDEO_MAX = 30 * 1024 * 1024, VIDEO_MAX_SEC = 90;
 var CHUNK = 6291456; // 6 MB (chia hết cho 3 → các đoạn base64 nối thẳng được)
 S.files = {};
 /* Kho trên máy (IndexedDB): danh sách + ảnh nhỏ của từng khách, ảnh/PDF đã mở.

@@ -1394,11 +1394,11 @@ function escHtml_(s) {
 
 // ============================================================
 //  ẢNH & TÀI LIỆU PDF CỦA KHÁCH (lưu trên Google Drive của chủ script)
-//  Mỗi khách: ảnh không giới hạn + tối đa 10 video + 5 file PDF. Thay / xóa → file cũ vào Thùng rác Drive (30 ngày sau Google tự xóa hẳn).
+//  Mỗi khách: ảnh không giới hạn + tối đa 30 video + 5 file PDF. Thay / xóa → file cũ vào Thùng rác Drive (30 ngày sau Google tự xóa hẳn).
 // ============================================================
 const MAX_IMG = 0; // 0 = không giới hạn số ảnh / khách (mỗi lần thêm tối đa 50 ảnh — giới hạn ở app)
 const MAX_PDF = 5;
-const MAX_VIDEO = 10;
+const MAX_VIDEO = 30;
 const VIDEO_MAX_BYTES = 30 * 1024 * 1024;
 const FILE_RULES = {
   img: { max: MAX_IMG, label: 'ảnh', group: 'NhomAnh' },
@@ -1638,7 +1638,7 @@ function uploadFile_(user, d) {
   lock = getLock_();
   try {
     const files = filesOf_(rec0.MaKH);
-    // Thay: chỉ thay đúng file được chọn. Thêm mới: không vượt 10 video / 5 PDF (ảnh không giới hạn).
+    // Thay: chỉ thay đúng file được chọn. Thêm mới: không vượt 30 video / 5 PDF (ảnh không giới hạn).
     removed = files.filter(function (f) { return d.replace && f.MaTep === d.replace && f.Loai === loai; });
     if (user.role === 'tech' && removed.some(function (f) { return normEmail_(f.NguoiTai) !== user.email; })) throw new Error('Kỹ thuật chỉ được thay file do mình tải lên.');
     const left = files.filter(function (f) { return removed.indexOf(f) < 0; });
