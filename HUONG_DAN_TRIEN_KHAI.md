@@ -126,6 +126,14 @@ App gồm 2 phần:
 - Lần đầu quản trị mở app sau khi cập nhật, khách đã bàn giao từ trước được tự điền ngày bảo trì (từ lần bảo trì cuối hoặc ngày bàn giao trong lịch sử).
 - Lưu ý: file ảnh/video/PDF của khách "Đã bàn giao" vẫn tự xóa sau 30 ngày như cấu hình cũ; lịch bảo trì và lịch sử không bị ảnh hưởng.
 
+## Thư viện: 1 mục chứa nhiều ảnh / video
+- **＋ Thêm tài liệu → Loại "Ảnh / video"**: chọn được nhiều ảnh và video cùng lúc (tối đa 50 file / lần), tất cả nằm chung trong **1 mục** (trước đây mỗi ảnh thành 1 mục riêng).
+- Thẻ thư viện hiện ảnh bìa và số file (vd "🖼️ 6 · 🎥 2"). Mở mục → lưới ảnh nhỏ; bấm 1 ảnh để xem lớn, ‹ › / phím ← → / vuốt ngang để sang ảnh khác, **← Cả bộ** (hoặc nút BACK, Esc) để quay lại lưới.
+- **📤 Gửi cả bộ cho khách**: tải các file về máy rồi mở bảng chia sẻ 1 lần (Zalo nhận nhiều ảnh cùng lúc). Hoặc **📤 Gửi ảnh này** khi đang xem 1 ảnh.
+- Quản trị: **➕ Thêm ảnh / video** vào mục bất cứ lúc nào; khi xem 1 ảnh có **⭐ Làm ảnh bìa** và **🗑️ Xóa file này**; **🗑️ Xóa cả mục** xóa hết file trong mục (file vào Thùng rác Drive, 30 ngày sau tự xóa hẳn).
+- Mục 1 ảnh / 1 video có từ trước: mở ra bấm **➕ Thêm ảnh / video vào mục này** → tự chuyển thành bộ, ảnh cũ là ảnh đầu tiên.
+- Dữ liệu: danh sách file trong từng mục nằm ở sheet **ThuVienTep** (app tự tạo).
+
 ## Dung lượng Google Drive
 - Ảnh / video / PDF lưu trong Drive của tài khoản Google chạy Apps Script. Gmail miễn phí có **15 GB** dùng chung Gmail + Drive + Google Photos.
 - **Quản trị → 💾 Dung lượng Google Drive**: mức đã dùng, phần của app, 10 khách tốn dung lượng nhất. Trên **80%** app báo đỏ ở Quản trị và ở màn Hôm nay của Quản trị.
