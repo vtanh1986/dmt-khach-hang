@@ -129,10 +129,13 @@ App gồm 2 phần:
 ## Thư viện: 1 mục chứa nhiều ảnh / video
 - **＋ Thêm tài liệu → Loại "Ảnh / video"**: chọn được nhiều ảnh và video cùng lúc (tối đa 50 file / lần), tất cả nằm chung trong **1 mục** (trước đây mỗi ảnh thành 1 mục riêng).
 - Thẻ thư viện hiện ảnh bìa và số file (vd "🖼️ 6 · 🎥 2"). Mở mục → lưới ảnh nhỏ; bấm 1 ảnh để xem lớn, ‹ › / phím ← → / vuốt ngang để sang ảnh khác, **← Cả bộ** (hoặc nút BACK, Esc) để quay lại lưới.
-- Gửi cho khách: bấm **☑️ Chọn để gửi** → chạm các ảnh / video muốn gửi (hoặc **Chọn tất cả**) → **📤 Gửi N file cho khách**: mở bảng chia sẻ 1 lần (Zalo nhận nhiều ảnh cùng lúc). Gửi 1 ảnh: mở ảnh rồi bấm **📤 Gửi ảnh này**.
+- Gửi cho khách: **ấn giữ 1 ảnh** (khoảng nửa giây) để bật chọn nhiều → chạm thêm các ảnh / video muốn gửi (hoặc **Chọn tất cả**) → **📤 Gửi N file cho khách**: mở bảng chia sẻ 1 lần (Zalo nhận nhiều ảnh cùng lúc). Gửi 1 ảnh: mở ảnh rồi bấm **📤 Gửi ảnh này**.
 - Quản trị: **➕ Thêm ảnh / video** vào mục bất cứ lúc nào; khi xem 1 ảnh có **⭐ Làm ảnh bìa** và **🗑️ Xóa file này**; **🗑️ Xóa cả mục** xóa hết file trong mục (file vào Thùng rác Drive, 30 ngày sau tự xóa hẳn).
 - Mục 1 ảnh / 1 video có từ trước: mở ra bấm **➕ Thêm ảnh / video vào mục này** → tự chuyển thành bộ, ảnh cũ là ảnh đầu tiên.
 - Dữ liệu: danh sách file trong từng mục nằm ở sheet **ThuVienTep** (app tự tạo).
+
+## Phóng to ảnh bằng ngón tay (điện thoại)
+- Khi xem ảnh (ảnh của khách hoặc trong Thư viện): **mở / chụm 2 ngón** để phóng to / thu nhỏ, chỗ giữa 2 ngón đứng yên; **chạm 2 lần** để phóng ×2,5 tại chỗ chạm, chạm 2 lần nữa để về vừa khung. Đã phóng to thì dùng 1 ngón để kéo xem; chưa phóng thì vuốt ngang để sang ảnh khác như cũ.
 
 ## Dung lượng Google Drive
 - Ảnh / video / PDF lưu trong Drive của tài khoản Google chạy Apps Script. Gmail miễn phí có **15 GB** dùng chung Gmail + Drive + Google Photos.

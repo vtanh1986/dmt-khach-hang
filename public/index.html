@@ -117,6 +117,8 @@
   .alb-grid .t img{width:100%;height:100%;object-fit:cover}
   .alb-grid .t .pl{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;background:rgba(15,23,42,.6);color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center}
   .alb-grid .t .cv{position:absolute;left:4px;top:4px;background:#f59e0b;color:#fff;border-radius:5px;font-size:10px;font-weight:800;padding:1px 5px}
+  .alb-grid .t{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  .alb-grid .t img{-webkit-user-drag:none;pointer-events:none}
   .alb-grid .t.sel{outline:3px solid var(--sun-d);outline-offset:-3px}
   .alb-grid .t .ck{position:absolute;right:5px;top:5px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:rgba(15,23,42,.35);color:#fff;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.3)}
   .alb-grid .t.sel .ck{background:var(--sun-d)}
@@ -295,7 +297,7 @@
   .pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
   .pick label{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px;border:1px solid var(--line);border-radius:12px;cursor:pointer;font-weight:600;font-size:14px;background:#fff}
   .pick label .ic{font-size:26px} .pick input{display:none}
-  .viewer{max-height:70vh;overflow:auto;border-radius:8px;background:#0f172a;touch-action:pan-x pan-y pinch-zoom;-webkit-overflow-scrolling:touch}
+  .viewer{max-height:70vh;overflow:auto;border-radius:8px;background:#0f172a;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
   .viewer img{max-width:100%;max-height:70vh;display:block;margin:0 auto;cursor:zoom-in}
   .viewer.zoomed img{max-width:none;max-height:none;cursor:zoom-out}
   @media (max-width:600px){ .viewer{max-height:52vh} .viewer img{max-height:52vh} } /* điện thoại: ảnh dọc không đẩy các nút xuống dưới màn hình */
@@ -1714,6 +1716,7 @@ function libOpen(id) {
 }
 // Quản trị: thêm / sửa tài liệu
 function libForm(it) {
+  S.viewTok = (S.viewTok || 0) + 1; S.albView = null; // đang mở ảnh / PDF mà bấm Sửa: không để trang xem đè lên form
   var cats = libCats(), edit = !!it;
   openModal('<div class="hd"><h2>' + (edit ? '✏️ Sửa tài liệu' : '＋ Thêm tài liệu') + '</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>' +
     '<div><label for="lbT">Tiêu đề *</label><input id="lbT" maxlength="150" value="' + esc(it ? it.TieuDe : '') + '" placeholder="vd: Hướng dẫn lắp inverter Huawei"></div>' +
@@ -1942,9 +1945,9 @@ function albDraw() {
   var cover = it.thumb || '', sel = V.sel, admin = S.user.role === 'admin';
   // Hàng nút trên lưới: Chọn ảnh để gửi (+ Thêm ảnh cho quản trị); đang chọn: thanh dưới có Gửi (N)
   var top = $('albTop');
-  if (top) top.innerHTML = sel ? '<div class="muted small" style="margin:4px 0">Chạm vào ảnh / video để chọn, rồi bấm <b>📤 Gửi</b> ở dưới.</div>' :
-    (A.files.length || admin ? '<div class="lib-acts" style="margin-top:4px">' + (A.files.length ? '<button class="btn primary' + (admin ? '' : ' full') + '" data-act="albPick">☑️ Chọn để gửi</button>' : '') +
-      (admin ? '<button class="btn' + (A.files.length ? '' : ' primary full') + '" data-act="libAddTo" data-id="' + esc(V.id) + '">➕ Thêm ảnh</button>' : '') + '</div>' : '');
+  if (top) top.innerHTML = sel ? '<div class="muted small" style="margin:4px 0">Chạm thêm ảnh / video để chọn, rồi bấm <b>📤 Gửi</b> ở dưới.</div>' :
+    (admin ? '<div class="lib-acts" style="margin-top:4px"><button class="btn primary full" data-act="libAddTo" data-id="' + esc(V.id) + '">➕ Thêm ảnh / video</button></div>' : '') +
+    (A.files.length ? '<div class="muted small" style="margin:6px 0 0">💡 Ấn giữ 1 ảnh để chọn nhiều ảnh gửi khách</div>' : '');
   var adm = $('albAdm'); if (adm) adm.style.display = sel ? 'none' : '';
   var pk = $('albPick');
   if (pk) {
@@ -1970,6 +1973,30 @@ function albTap(i) {
   if (k >= 0) V.sel.splice(k, 1); else V.sel.push(f.MaTep);
   albDraw();
 }
+// Ấn giữ 1 ảnh (≈0,5 giây) → bật chế độ chọn nhiều, ảnh đó được chọn sẵn
+(function () {
+  var timer = null, x0 = 0, y0 = 0, eat = false; // eat: bỏ cú "click" sinh ra khi nhấc tay sau lúc ấn giữ
+  var cancel = function () { if (timer) { clearTimeout(timer); timer = null; } };
+  document.addEventListener('click', function (e) { if (eat) { eat = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('pointerdown', function (e) {
+    eat = false;
+    var t = e.target.closest && e.target.closest('#albGrid .t[data-i]'); cancel();
+    if (!t || !S.albView || S.albView.idx != null || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    x0 = e.clientX; y0 = e.clientY;
+    timer = setTimeout(function () {
+      timer = null;
+      var V = S.albView, A = V && S.lib.album[V.id], f = A && A.files[+t.dataset.i]; if (!f) return;
+      if (!V.sel) V.sel = [];
+      if (V.sel.indexOf(f.MaTep) < 0) V.sel.push(f.MaTep);
+      eat = true;
+      if (navigator.vibrate) try { navigator.vibrate(30); } catch (x) {}
+      albDraw();
+    }, 500);
+  });
+  document.addEventListener('pointermove', function (e) { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) cancel(); });
+  ['pointerup', 'pointercancel'].forEach(function (ev) { document.addEventListener(ev, cancel); });
+  document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('#albGrid .t')) e.preventDefault(); });
+})();
 function albSend() {
   var V = S.albView; if (!V || !V.sel || !V.sel.length) return;
   var id = V.id, it = libById(id), A = S.lib.album[id]; if (!it || !A) return;
@@ -3826,6 +3853,56 @@ function setZoom(z, ev) {
   }
   var p = $('vwPct'); if (p) p.textContent = z === 1 ? 'Vừa' : Math.round(z * 100) + '%';
 }
+/* PHÓNG TO BẰNG 2 NGÓN TAY (điện thoại): chụm / mở 2 ngón trên ảnh, điểm giữa 2 ngón đứng yên;
+   chạm 2 lần nhanh để phóng to ×2,5 tại chỗ chạm / về vừa khung. Khi đã phóng to: 1 ngón để kéo xem. */
+(function () {
+  var P = null, tap = { t: 0, x: 0, y: 0 }, moved = false;
+  var dist = function (a, b) { return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); };
+  var inBox = function (e) { return e.target && e.target.closest && e.target.closest('#vwBox'); };
+  function zoomAt(z, rx, ry, px, py) {
+    var box = $('vwBox'), im = $('vwImg'); if (!box || !im) return;
+    z = Math.max(1, Math.min(5, z));
+    if (z <= 1.02) { if (S.zoom !== 1) setZoom(1); return; }
+    if (!box.classList.contains('zoomed')) S.zoomBase = im.clientWidth || box.clientWidth;
+    S.zoom = Math.round(z * 100) / 100;
+    box.classList.add('zoomed'); im.style.width = Math.round(S.zoomBase * z) + 'px';
+    box.scrollLeft = rx * im.offsetWidth - px;   // giữ đúng điểm ảnh dưới 2 ngón tay
+    box.scrollTop = ry * im.offsetHeight - py;
+    var pc = $('vwPct'); if (pc) pc.textContent = Math.round(S.zoom * 100) + '%';
+  }
+  document.addEventListener('touchstart', function (e) {
+    if (!inBox(e)) { P = null; return; }
+    moved = false;
+    if (e.touches.length === 2) {
+      var box = $('vwBox'), im = $('vwImg'); if (!box || !im) return;
+      e.preventDefault();
+      var a = e.touches[0], b = e.touches[1], mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2, r = im.getBoundingClientRect();
+      P = { d0: dist(a, b) || 1, z0: S.zoom || 1, rx: (mx - r.left) / r.width, ry: (my - r.top) / r.height };
+    }
+  }, { passive: false });
+  document.addEventListener('touchmove', function (e) {
+    moved = true;
+    if (!P || e.touches.length !== 2) return;
+    e.preventDefault();
+    var a = e.touches[0], b = e.touches[1], box = $('vwBox'); if (!box) return;
+    var br = box.getBoundingClientRect(), mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
+    zoomAt(P.z0 * dist(a, b) / P.d0, P.rx, P.ry, mx - br.left, my - br.top);
+  }, { passive: false });
+  document.addEventListener('touchend', function (e) {
+    if (P && e.touches.length < 2) { P = null; tap.t = 0; return; }
+    if (!inBox(e) || e.touches.length || moved || e.changedTouches.length !== 1) return;
+    var t = e.changedTouches[0], now = Date.now();
+    if (now - tap.t < 320 && Math.abs(t.clientX - tap.x) < 30 && Math.abs(t.clientY - tap.y) < 30) { // chạm 2 lần
+      tap.t = 0; e.preventDefault();
+      var box = $('vwBox'), im = $('vwImg'); if (!box || !im) return;
+      if ((S.zoom || 1) > 1) { setZoom(1); return; }
+      var r = im.getBoundingClientRect(), br = box.getBoundingClientRect();
+      zoomAt(2.5, (t.clientX - r.left) / r.width, (t.clientY - r.top) / r.height, t.clientX - br.left, t.clientY - br.top);
+    } else tap = { t: now, x: t.clientX, y: t.clientY };
+  }, { passive: false });
+  // iPhone (Safari): chặn phóng to cả trang khi chụm ngón trên ảnh
+  ['gesturestart', 'gesturechange'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (inBox(e)) e.preventDefault(); }, { passive: false }); });
+})();
 /* Xoay ảnh 90° khi xem (vẽ lại ảnh đã xoay để phóng to / kéo vẫn đúng).
    Người được sửa file có thể bấm "Lưu ảnh đã xoay" để lưu hẳn (ảnh cũ vào Thùng rác Drive). */
 function rotateSrc(src, deg, q) {
@@ -5101,7 +5178,6 @@ var ACTIONS = {
   libOpen: function (ds) { libOpen(ds.id); },
   libAddTo: function (ds) { libAddPick(ds.id); },
   albFile: function (ds) { albTap(+ds.i); },
-  albPick: function () { if (S.albView) { S.albView.sel = []; albDraw(); } },
   albPickAll: function () { var V = S.albView, A = V && S.lib.album[V.id]; if (!A || !V.sel) return; V.sel = V.sel.length === A.files.length ? [] : A.files.map(function (f) { return f.MaTep; }); albDraw(); },
   albPickCancel: function () { if (S.albView) { S.albView.sel = null; albDraw(); } },
   albSend: function () { albSend(); },
