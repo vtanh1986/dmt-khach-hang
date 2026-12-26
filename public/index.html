@@ -119,6 +119,10 @@
   .alb-grid .t .cv{position:absolute;left:4px;top:4px;background:#f59e0b;color:#fff;border-radius:5px;font-size:10px;font-weight:800;padding:1px 5px}
   .alb-grid .t.pend{font-size:12px;color:var(--muted);text-align:center;padding:4px;cursor:default;border:2px dashed var(--line)}
   .alb-nav{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  /* Nút thao tác thư viện: lưới 2 cột, nút dài chiếm cả hàng (không bị ép thành nhiều dòng trên điện thoại) */
+  .lib-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .lib-acts .btn{width:100%;justify-content:center;text-align:center;line-height:1.25;min-height:44px}
+  .lib-acts .full{grid-column:1/-1}
   .alb-nav .c{flex:1;text-align:center;font-weight:700;color:var(--muted);font-size:13px}
   .lib-sec{font-size:13px;font-weight:700;color:var(--muted);margin:14px 0 8px;text-transform:uppercase;letter-spacing:.03em}
   .lib-desc{white-space:pre-wrap;font-size:14px;margin:8px 0;color:#374151}
@@ -289,6 +293,7 @@
   .viewer{max-height:70vh;overflow:auto;border-radius:8px;background:#0f172a;touch-action:pan-x pan-y pinch-zoom;-webkit-overflow-scrolling:touch}
   .viewer img{max-width:100%;max-height:70vh;display:block;margin:0 auto;cursor:zoom-in}
   .viewer.zoomed img{max-width:none;max-height:none;cursor:zoom-out}
+  @media (max-width:600px){ .viewer{max-height:52vh} .viewer img{max-height:52vh} } /* điện thoại: ảnh dọc không đẩy các nút xuống dưới màn hình */
   .zbar{display:flex;gap:6px;justify-content:center;align-items:center;margin-top:8px;flex-wrap:wrap}
   .zbar .rotsave{flex-basis:100%;max-width:260px}
   .zbar .btn{min-width:44px} .zbar .pct{min-width:52px;text-align:center;font-weight:700;font-size:13px}
@@ -1672,11 +1677,11 @@ function libOpen(id) {
   var info = '<div class="small muted" style="margin:8px 0">' + (it.Ghim ? '📌 ' : '') + esc(it.DanhMuc) + ' · ' + esc(fmtDate(it.NgayTao)) + (it.KichThuoc ? ' · ' + fmtSize(it.KichThuoc) : '') + '</div>' +
     (it.MoTa ? '<div class="lib-desc">' + esc(it.MoTa) + '</div>' : '');
   var acts = function (dl) {
-    return '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">' +
-      '<button class="btn primary block" data-act="libShare" data-id="' + esc(id) + '">📤 Gửi cho khách</button>' +
-      (dl ? '<a class="btn block" href="' + dl.url + '" download="' + esc(dl.name) + '">⬇️ Tải về</a>' : '') +
-      (admin && (it.Loai === 'img' || it.Loai === 'video') ? '<button class="btn block" data-act="libAddTo" data-id="' + esc(id) + '">➕ Thêm ảnh / video vào mục này</button>' : '') +
-      (admin ? '<div style="display:flex;gap:8px;width:100%"><button class="btn" style="flex:1" data-act="libEdit" data-id="' + esc(id) + '">✏️ Sửa</button><button class="btn danger" style="flex:1" data-act="libDel" data-id="' + esc(id) + '">🗑️ Xóa</button></div>' : '') + '</div>';
+    return '<div class="lib-acts">' +
+      '<button class="btn primary' + (dl ? '' : ' full') + '" data-act="libShare" data-id="' + esc(id) + '">📤 Gửi cho khách</button>' +
+      (dl ? '<a class="btn" href="' + dl.url + '" download="' + esc(dl.name) + '">⬇️ Tải về</a>' : '') +
+      (admin && (it.Loai === 'img' || it.Loai === 'video') ? '<button class="btn full" data-act="libAddTo" data-id="' + esc(id) + '">➕ Thêm ảnh / video vào mục này</button>' : '') +
+      (admin ? '<button class="btn" data-act="libEdit" data-id="' + esc(id) + '">✏️ Sửa</button><button class="btn danger" data-act="libDel" data-id="' + esc(id) + '">🗑️ Xóa</button>' : '') + '</div>';
   };
   var head = '<div class="hd"><h2 style="font-size:17px;line-height:1.35">' + esc(it.TieuDe) + '</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>';
   if (it.Loai === 'link') {
@@ -1917,10 +1922,9 @@ function libAlbumOpen(id) {
   openModal('<div class="hd"><h2 style="font-size:17px;line-height:1.35">📁 ' + esc(it.TieuDe) + '</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>' +
     '<div class="small muted" style="margin:4px 0 6px">' + (it.Ghim ? '📌 ' : '') + esc(it.DanhMuc) + ' · <span id="albCnt">' + esc(albCount(it) || 'chưa có file') + '</span>' + (it.KichThuoc ? ' · ' + fmtSize(it.KichThuoc) : '') + '</div>' +
     (it.MoTa ? '<div class="lib-desc">' + esc(it.MoTa) + '</div>' : '') +
-    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary block" data-act="albShareAll" data-id="' + esc(id) + '">📤 Gửi cả bộ cho khách</button>' +
-    (admin ? '<button class="btn block" data-act="libAddTo" data-id="' + esc(id) + '">➕ Thêm ảnh / video</button>' : '') + '</div>' +
+    (admin ? '<div class="lib-acts" style="margin-top:4px"><button class="btn primary full" data-act="libAddTo" data-id="' + esc(id) + '">➕ Thêm ảnh / video</button></div>' : '') +
     '<div class="alb-grid" id="albGrid"><div class="empty" style="grid-column:1/-1">⏳ Đang tải…</div></div>' +
-    (admin ? '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1" data-act="libEdit" data-id="' + esc(id) + '">✏️ Sửa thông tin</button><button class="btn danger" style="flex:1" data-act="libDel" data-id="' + esc(id) + '">🗑️ Xóa cả mục</button></div>' : ''));
+    (admin ? '<div class="lib-acts" style="margin-top:12px"><button class="btn" data-act="libEdit" data-id="' + esc(id) + '">✏️ Sửa thông tin</button><button class="btn danger" data-act="libDel" data-id="' + esc(id) + '">🗑️ Xóa cả mục</button></div>' : ''));
   var A = S.lib.album[id];
   if (A && (A.lv === S.lib.lv || it._prog)) albDraw(); else { if (A) albDraw(); albLoad(id); }
 }
@@ -1945,10 +1949,11 @@ function albFile(i) {
     '<div class="alb-nav"><button class="btn sm" data-act="albBack">← Cả bộ</button>' + (n > 1 ? '<button class="btn sm" data-act="albNav" data-d="-1">‹</button>' : '') +
     '<span class="c">' + (i + 1) + ' / ' + n + '</span>' + (n > 1 ? '<button class="btn sm" data-act="albNav" data-d="1">›</button>' : '') + '</div>';
   var acts = function (dl) {
-    return '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn primary block" data-act="albShareOne">📤 Gửi ' + (f.Loai === 'video' ? 'video' : 'ảnh') + ' này</button>' +
-      (dl ? '<a class="btn block" href="' + dl.url + '" download="' + esc(dl.name) + '">⬇️ Tải về</a>' : '') +
-      (admin ? '<div style="display:flex;gap:8px;width:100%">' + (f.thumb && f.thumb !== it.thumb ? '<button class="btn" style="flex:1" data-act="albCover">⭐ Làm ảnh bìa</button>' : '') +
-        '<button class="btn danger" style="flex:1" data-act="albDel">🗑️ Xóa file này</button></div>' : '') + '</div>';
+    var cov = admin && f.thumb && f.thumb !== it.thumb;
+    return '<div class="lib-acts"><button class="btn primary' + (dl ? '' : ' full') + '" data-act="albShareOne">📤 Gửi ' + (f.Loai === 'video' ? 'video' : 'ảnh') + ' này</button>' +
+      (dl ? '<a class="btn" href="' + dl.url + '" download="' + esc(dl.name) + '">⬇️ Tải về</a>' : '') +
+      (cov ? '<button class="btn" data-act="albCover">⭐ Làm ảnh bìa</button>' : '') +
+      (admin ? '<button class="btn danger' + (cov ? '' : ' full') + '" data-act="albDel">🗑️ Xóa file này</button>' : '') + '</div>';
   };
   openModal(head + '<div class="empty">⏳ Đang mở… <span id="vwPctDl"></span></div>' + acts(null));
   fullLoad(albFileObj(id, f), 'TF:' + f.MaTep, function (p) { var el = $('vwPctDl'); if (el && token === S.viewTok) el.textContent = p + '%'; }).then(function (d) {
@@ -1971,36 +1976,6 @@ function albShareOne() {
   var V = S.albView; if (!V || V.idx == null || !V.d) return;
   var it = libById(V.id), f = S.lib.album[V.id].files[V.idx];
   shareFile((it ? it.TieuDe : 'anh') + ' ' + (V.idx + 1), V.d.mime || f.MimeType, V.d.data);
-}
-// Gửi cả bộ: tải đủ các file về máy (hiện %) rồi mở bảng chia sẻ 1 lần (Zalo nhận nhiều ảnh cùng lúc)
-function albShareAll(id) {
-  var it = libById(id), A = S.lib.album[id];
-  if (!it || !A || !A.files.length) { toast('Mục này chưa có file nào', 'err'); return; }
-  var files = A.files, total = files.reduce(function (a, f) { return a + (f.KichThuoc || 0); }, 0);
-  var go = function () {
-    var out = [], i = 0, el = $('albGrid');
-    var tick = function () { var b = document.querySelector('[data-act=albShareAll]'); if (b) b.textContent = '⏳ Đang chuẩn bị ' + i + '/' + files.length + '…'; };
-    var step = function () {
-      if (i >= files.length) {
-        var b = document.querySelector('[data-act=albShareAll]'); if (b) b.textContent = '📤 Gửi cả bộ cho khách';
-        if (navigator.canShare && navigator.canShare({ files: out })) navigator.share({ files: out, title: it.TieuDe }).catch(function (e) { if (e && e.name !== 'AbortError') toast('Không gửi được: ' + errMsg(e), 'err'); });
-        else { out.forEach(function (file) { var a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); }); toast('Máy này không gửi nhiều file được — đã tải ' + out.length + ' file về máy', 'ok'); }
-        return;
-      }
-      tick();
-      var f = files[i];
-      fullLoad(albFileObj(id, f), 'TF:' + f.MaTep).then(function (d) {
-        var mime = d.mime || f.MimeType, bin = atob(d.data), arr = new Uint8Array(bin.length);
-        for (var k = 0; k < bin.length; k++) arr[k] = bin.charCodeAt(k);
-        var ext = f.Loai === 'video' ? (/webm/.test(mime) ? '.webm' : /quicktime/.test(mime) ? '.mov' : '.mp4') : '.jpg';
-        out.push(new File([arr], (String(it.TieuDe).replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60) + ' ' + (i + 1)) + ext, { type: mime }));
-        i++; step();
-      }, function (e) { var b = document.querySelector('[data-act=albShareAll]'); if (b) b.textContent = '📤 Gửi cả bộ cho khách'; toast('Không tải được file ' + (i + 1) + ': ' + fileErr(e), 'err'); });
-    };
-    step();
-  };
-  if (total > 80 * 1048576) appConfirm('Cả bộ khoảng ' + fmtSize(total) + ' — tải về máy có thể lâu và tốn dung lượng 4G.', { title: 'Gửi cả bộ?', ok: 'Vẫn gửi' }).then(function (y) { if (y) go(); });
-  else go();
 }
 function albDel() {
   var V = S.albView; if (!V || V.idx == null) return;
@@ -5061,7 +5036,6 @@ var ACTIONS = {
   albNav: function (ds) { if (S.albView && S.albView.idx != null) albFile(S.albView.idx + Number(ds.d)); },
   albBack: function () { if (S.albView) libAlbumOpen(S.albView.id); },
   albShareOne: function () { albShareOne(); },
-  albShareAll: function (ds) { albShareAll(ds.id); },
   albDel: function () { albDel(); },
   albCover: function () { albCover(); },
   libAdd: function () { libForm(null); },
