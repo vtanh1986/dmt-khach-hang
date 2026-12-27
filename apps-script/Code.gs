@@ -1483,6 +1483,36 @@ function fileMeta_(f) {
     KichThuoc: Number(f.KichThuoc) || 0, NgayTai: f.NgayTai, NguoiTai: f.NguoiTai, TieuDe: f.TieuDe || '' };
 }
 
+/** Đọc NHIỀU file ảnh nhỏ trên Drive CÙNG LÚC (UrlFetchApp.fetchAll, 25 file / đợt) → { fileId: dataURL }.
+    File nào lỗi thì đọc lại kiểu cũ (DriveApp) cho chắc. */
+function driveThumbs_(ids) {
+  const out = {}, uniq = [];
+  (ids || []).forEach(function (id) { if (id && uniq.indexOf(id) < 0) uniq.push(id); });
+  if (!uniq.length) return out;
+  const tok = ScriptApp.getOAuthToken();
+  for (let i = 0; i < uniq.length; i += 25) {
+    const part = uniq.slice(i, i + 25);
+    let res = [];
+    try {
+      res = UrlFetchApp.fetchAll(part.map(function (id) {
+        return { url: 'https://www.googleapis.com/drive/v3/files/' + id + '?alt=media&supportsAllDrives=true', headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true };
+      }));
+    } catch (e) { res = []; }
+    part.forEach(function (id, k) {
+      const r = res[k];
+      try {
+        if (r && r.getResponseCode() === 200) {
+          const h = (r.getHeaders && r.getHeaders()) || {}, ct = String(h['Content-Type'] || h['content-type'] || 'image/jpeg').split(';')[0];
+          out[id] = 'data:' + (/^image\//.test(ct) ? ct : 'image/jpeg') + ';base64,' + Utilities.base64Encode(r.getContent());
+          return;
+        }
+      } catch (e) { /* đọc lại bên dưới */ }
+      try { const b = DriveApp.getFileById(id).getBlob(); out[id] = 'data:' + (b.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(b.getBytes()); } catch (e) { out[id] = ''; }
+    });
+  }
+  return out;
+}
+function thumbIdOf_(f) { return (f.Loai === 'img' || (f.Loai === 'video' && f.ThumbId)) ? (f.ThumbId || f.FileId) : ''; }
 function thumbOf_(f) {
   if (f.Loai !== 'img' && f.Loai !== 'video') return '';
   if (f.Loai === 'video' && !f.ThumbId) return '';
@@ -1531,12 +1561,14 @@ function listFiles_(user, ma) {
   const recentImg = {};
   rows.filter(function (f) { return f.Loai === 'img'; }).sort(function (a, b) { return String(b.NgayTai).localeCompare(String(a.NgayTai)) || String(b.MaTep).localeCompare(String(a.MaTep)); })
     .slice(0, LIST_THUMBS).forEach(function (f) { recentImg[f.MaTep] = 1; });
+  const need = rows.filter(function (f) { return thumbIdOf_(f) && !hit['TH_' + f.MaTep] && (f.Loai === 'video' || recentImg[f.MaTep]); });
+  const got = driveThumbs_(need.map(thumbIdOf_)); // đọc song song
   const files = rows.map(function (f) {
     const m = fileMeta_(f);
     if (f.Loai === 'img' || f.Loai === 'video') {
       const h = hit['TH_' + f.MaTep];
       if (h) m.thumb = h;
-      else if (f.Loai === 'video' || recentImg[f.MaTep]) { m.thumb = thumbOf_(f); if (m.thumb && m.thumb.length < 95000) put['TH_' + f.MaTep] = m.thumb; }
+      else if (f.Loai === 'video' || recentImg[f.MaTep]) { m.thumb = got[thumbIdOf_(f)] || ''; if (m.thumb && m.thumb.length < 95000) put['TH_' + f.MaTep] = m.thumb; }
       else { m.thumb = ''; m.thumbLater = true; }
     } else m.thumb = '';
     return m;
@@ -1555,8 +1587,9 @@ function getThumbs_(user, ma, ids) {
   let hit = {};
   try { hit = rows.length ? cache.getAll(rows.map(function (f) { return 'TH_' + f.MaTep; })) : {}; } catch (e) { hit = {}; }
   const out = {}, put = {};
+  const got = driveThumbs_(rows.filter(function (f) { return !hit['TH_' + f.MaTep]; }).map(thumbIdOf_));
   rows.forEach(function (f) {
-    const t = hit['TH_' + f.MaTep] || thumbOf_(f);
+    const t = hit['TH_' + f.MaTep] || got[thumbIdOf_(f)] || '';
     out[f.MaTep] = t || '';
     if (!hit['TH_' + f.MaTep] && t && t.length < 95000) put['TH_' + f.MaTep] = t;
   });
@@ -1873,6 +1906,7 @@ function listLibrary_(user) {
   let hit = {};
   try { hit = keys.length ? cache.getAll(keys) : {}; } catch (e) { hit = {}; }
   const put = {};
+  const libGot = driveThumbs_(rows.filter(function (r) { return r.ThumbId && !hit['TL_' + r.MaTL]; }).map(function (r) { return r.ThumbId; })); // đọc song song
   const items = rows.map(function (r) {
     const m = libMeta_(r);
     if (r.Loai === 'album') { const c = cnt[r.MaTL] || { img: 0, video: 0 }; m.nImg = c.img; m.nVid = c.video; }
@@ -1880,7 +1914,7 @@ function listLibrary_(user) {
     if (r.ThumbId) {
       m.thumb = hit['TL_' + r.MaTL] || '';
       if (!m.thumb) {
-        try { const b = DriveApp.getFileById(r.ThumbId).getBlob(); m.thumb = 'data:image/jpeg;base64,' + Utilities.base64Encode(b.getBytes()); } catch (e) { m.thumb = ''; }
+        m.thumb = libGot[r.ThumbId] || '';
         if (m.thumb && m.thumb.length < 95000) put['TL_' + r.MaTL] = m.thumb;
       }
     }
@@ -2037,11 +2071,12 @@ function getLibAlbum_(user, maTL) {
   let hit = {};
   try { hit = keys.length ? cache.getAll(keys) : {}; } catch (e) { hit = {}; }
   const put = {};
+  const got = driveThumbs_(files.filter(function (f) { return f.ThumbId && !hit['TF_' + f.MaTep]; }).map(function (f) { return f.ThumbId; })); // đọc song song
   const out = files.map(function (f) {
     const m = libFileMeta_(f);
     m.thumb = f.ThumbId ? (hit['TF_' + f.MaTep] || '') : '';
     if (f.ThumbId && !m.thumb) {
-      try { m.thumb = 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(f.ThumbId).getBlob().getBytes()); } catch (e) { m.thumb = ''; }
+      m.thumb = got[f.ThumbId] || '';
       if (m.thumb && m.thumb.length < 95000) put['TF_' + f.MaTep] = m.thumb;
     }
     return m;

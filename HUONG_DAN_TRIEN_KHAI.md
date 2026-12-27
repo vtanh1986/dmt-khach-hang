@@ -134,6 +134,12 @@ App gồm 2 phần:
 - Mục 1 ảnh / 1 video có từ trước: mở ra bấm **➕ Thêm ảnh / video vào mục này** → tự chuyển thành bộ, ảnh cũ là ảnh đầu tiên.
 - Dữ liệu: danh sách file trong từng mục nằm ở sheet **ThuVienTep** (app tự tạo).
 
+## Thư viện mở nhanh hơn
+- Máy chủ đọc **nhiều ảnh nhỏ cùng lúc** (song song) thay vì lần lượt — áp dụng cho ảnh bìa Thư viện, lưới ảnh trong mục và ảnh của khách.
+- Lưới ảnh của mỗi mục đã mở được **nhớ trên máy**: mở lại (kể cả sau khi tắt app) hiện ngay; app chỉ hỏi lại máy chủ ở nền khi Thư viện có thay đổi.
+- Bấm vào ảnh / video: hiện ngay **ảnh nhỏ phóng to (hơi mờ)** kèm %, tải xong tự chuyển sang ảnh nét.
+- **Dùng Wi-Fi**: vào Thư viện là app tự tải sẵn lưới ảnh của **20 mục đầu** (theo thứ tự đang hiển thị). Dùng 4G / iPhone thì không tải trước.
+
 ## Phóng to ảnh bằng ngón tay (điện thoại)
 - Khi xem ảnh (ảnh của khách hoặc trong Thư viện): **mở / chụm 2 ngón** để phóng to / thu nhỏ, chỗ giữa 2 ngón đứng yên; **chạm 2 lần** để phóng ×2,5 tại chỗ chạm, chạm 2 lần nữa để về vừa khung. Đã phóng to thì dùng 1 ngón để kéo xem; chưa phóng thì vuốt ngang để sang ảnh khác như cũ.
 
