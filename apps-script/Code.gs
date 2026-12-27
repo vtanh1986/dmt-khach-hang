@@ -45,7 +45,7 @@ const ROLE_ADMIN = 'Quản trị';
 const ROLE_SALE = 'Nhân viên';
 // Kỹ thuật: xem toàn bộ khách (không sửa / xóa / ghi chăm sóc), được đính kèm ảnh / video / PDF; không xem Báo cáo, không được phân phụ trách
 const ROLE_TECH = 'Kỹ thuật';
-const TECH_ACTIONS = ['bootstrap', 'getCustomer', 'listFiles', 'getThumbs', 'getFile', 'getFileChunk', 'uploadFile', 'deleteFile', 'renameFile', 'noteFiles',
+const TECH_ACTIONS = ['bootstrap', 'getCustomer', 'listFiles', 'getThumbs', 'getFile', 'getFileChunk', 'uploadFile', 'deleteFile', 'renameFile', 'setFileGroup', 'noteFiles',
   'listLibrary', 'getLibChunk', 'getLibAlbum', 'resolveMapLink', 'logout'];
 /** Quản trị và Kỹ thuật thấy toàn bộ khách; Nhân viên chỉ thấy khách mình phụ trách */
 function seesAll_(user) { return user.role === 'admin' || user.role === 'tech'; }
@@ -351,7 +351,7 @@ function userInfo_(u) {
 // ============================================================
 // Các thao tác làm thay đổi dữ liệu → tăng "phiên bản dữ liệu" để máy khác biết mà cập nhật ngay.
 // FULL: thay đổi kiểu "cả bảng" (gộp khách, sửa người dùng) → máy khác tải lại toàn bộ thay vì chỉ phần thay đổi.
-const WRITE_ACTIONS = ['runPurge', 'noteFiles', 'runArchive', 'restoreArchived', 'saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser', 'uploadFile', 'deleteFile', 'renameFile', 'saveLibItem', 'deleteLibItem'];
+const WRITE_ACTIONS = ['runPurge', 'noteFiles', 'runArchive', 'restoreArchived', 'saveCustomer', 'deleteCustomer', 'addLog', 'acceptCustomer', 'mergeCustomers', 'saveUser', 'uploadFile', 'deleteFile', 'renameFile', 'setFileGroup', 'saveLibItem', 'deleteLibItem'];
 const FULL_ACTIONS = ['mergeCustomers', 'saveUser', 'runArchive', 'restoreArchived'];
 
 function api(token, action, data) {
@@ -478,6 +478,7 @@ function apiRun_(user, token, action, data) {
     case 'getFile': return getFile_(user, data.MaTep);
     case 'getFileChunk': return getFileChunk_(user, data.MaTep, Number(data.start) || 0, Number(data.len) || 0);
     case 'renameFile': return renameFile_(user, data.MaTep, data.TieuDe);
+    case 'setFileGroup': return setFileGroup_(user, data.MaTeps, data.Nhom);
     case 'listLibrary': return listLibrary_(user);
     case 'saveLibItem': requireAdmin_(user); return saveLibItem_(user, data);
     case 'deleteLibItem': requireAdmin_(user); return deleteLibItem_(user, data.MaTL);
@@ -1777,6 +1778,36 @@ function renameFile_(user, maTep, tieuDe) {
     lock.releaseLock();
   }
   return { file: meta, customer: customer };
+}
+
+/** Đổi loại (nhóm) cho nhiều file của 1 khách cùng lúc — cùng kiểu file (ảnh / video / PDF) */
+function setFileGroup_(user, maTeps, nhom) {
+  maTeps = (Array.isArray(maTeps) ? maTeps : [maTeps]).filter(Boolean).slice(0, 200);
+  nhom = String(nhom || '').trim();
+  if (!maTeps.length) throw new Error('Chưa chọn file.');
+  const f0 = findFileRow_(maTeps[0]);
+  checkOwn_(user, findCustomerFast_(f0.MaKH));
+  const lists = { img: 'NhomAnh', video: 'NhomVideo', pdf: 'NhomPDF' }, cfg = getConfig_();
+  const allowed = cfg[lists[f0.Loai]] || [];
+  if (allowed.length && allowed.indexOf(nhom) < 0) throw new Error('Loại "' + nhom + '" không có trong danh sách.');
+  let customer, files = [];
+  const lock = getLock_();
+  try {
+    const sh = sheet_(SHEET.FILES), col = headerRow_(sh).indexOf('Nhom') + 1;
+    const all = filesOf_(f0.MaKH);
+    maTeps.forEach(function (id) {
+      const f = all.filter(function (x) { return x.MaTep === id; })[0];
+      if (!f) throw new Error('Không tìm thấy file (có thể đã bị xóa).');
+      if (f.Loai !== f0.Loai) throw new Error('Chỉ đổi loại cho các file cùng kiểu (ảnh / video / PDF).');
+      techOwnFile_(user, f);
+    });
+    all.forEach(function (f) {
+      if (maTeps.indexOf(f.MaTep) < 0) return;
+      sh.getRange(f._row, col).setValue(nhom); f.Nhom = nhom; files.push(fileMeta_(f));
+    });
+    customer = touchFileCounts_(f0.MaKH, all);
+  } finally { lock.releaseLock(); }
+  return { files: files, customer: customer };
 }
 
 function getFile_(user, maTep) {

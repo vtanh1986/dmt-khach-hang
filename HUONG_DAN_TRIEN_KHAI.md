@@ -134,6 +134,13 @@ App gồm 2 phần:
 - Mục 1 ảnh / 1 video có từ trước: mở ra bấm **➕ Thêm ảnh / video vào mục này** → tự chuyển thành bộ, ảnh cũ là ảnh đầu tiên.
 - Dữ liệu: danh sách file trong từng mục nằm ở sheet **ThuVienTep** (app tự tạo).
 
+## Ảnh, video & tài liệu của khách — thao tác nhanh
+- **Một nút "＋ Thêm ảnh / video / PDF"** thay cho các ô thêm rải rác: 📷 Chụp / quay (máy ảnh trong app, điện thoại) · 🖼️ Chọn ảnh / video từ máy (chọn lẫn nhiều file) · 📄 File PDF.
+- Chọn ảnh / video từ máy là **tải luôn**, tự vào loại **"Mái nhà / mặt bằng"** (không hỏi loại trước). Đổi loại sau khi cần.
+- **Điện thoại**: ô ảnh gọn — không còn nút 🔄 / 🗑️ trên từng ô, tên chỉ để xem; lưới **4 ô một hàng**. (Máy tính giữ nguyên nút trên ô.)
+- **Khi xem 1 ảnh / video / PDF**: thanh nút 📤 Gửi · ✏️ Đổi tên · 🏷️ Đổi loại · 🔄 Thay file · 🗑️ Xóa. Điện thoại: **vuốt xuống** trên ảnh để đóng.
+- **Chọn nhiều** (ấn giữ 1 file): thanh dưới có 📤 Gửi · ⬇️ Tải về · 🏷️ Đổi loại (các file cùng kiểu) · 🗑️ Xóa · Tất cả · Hủy.
+
 ## Gửi nhiều ảnh / video / PDF của khách cùng lúc
 - Trong hồ sơ khách, mục "Ảnh, video & tài liệu": **ấn giữ 1 ảnh, video hoặc PDF** (khoảng nửa giây) để bật chọn nhiều → chạm thêm các file muốn gửi → **📤 Gửi N file cho khách**: mở bảng chia sẻ 1 lần (Zalo, Messenger nhận nhiều file cùng lúc).
 - Có **Chọn tất cả** và **Hủy**; nút BACK / Esc cũng thoát chế độ chọn. Chạm nhanh 1 file vẫn mở xem như cũ.
