@@ -134,6 +134,11 @@ App gồm 2 phần:
 - Mục 1 ảnh / 1 video có từ trước: mở ra bấm **➕ Thêm ảnh / video vào mục này** → tự chuyển thành bộ, ảnh cũ là ảnh đầu tiên.
 - Dữ liệu: danh sách file trong từng mục nằm ở sheet **ThuVienTep** (app tự tạo).
 
+## Gửi nhiều ảnh / video / PDF của khách cùng lúc
+- Trong hồ sơ khách, mục "Ảnh, video & tài liệu": **ấn giữ 1 ảnh, video hoặc PDF** (khoảng nửa giây) để bật chọn nhiều → chạm thêm các file muốn gửi → **📤 Gửi N file cho khách**: mở bảng chia sẻ 1 lần (Zalo, Messenger nhận nhiều file cùng lúc).
+- Có **Chọn tất cả** và **Hủy**; nút BACK / Esc cũng thoát chế độ chọn. Chạm nhanh 1 file vẫn mở xem như cũ.
+- Máy tính không gửi trực tiếp được thì app tải các file về máy.
+
 ## Thư viện mở nhanh hơn
 - Máy chủ đọc **nhiều ảnh nhỏ cùng lúc** (song song) thay vì lần lượt — áp dụng cho ảnh bìa Thư viện, lưới ảnh trong mục và ảnh của khách.
 - Lưới ảnh của mỗi mục đã mở được **nhớ trên máy**: mở lại (kể cả sau khi tắt app) hiện ngay; app chỉ hỏi lại máy chủ ở nền khi Thư viện có thay đổi.
