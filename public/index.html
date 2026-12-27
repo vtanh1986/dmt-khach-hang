@@ -5172,15 +5172,8 @@ function drawMarkers(fit) {
   MAP.map.addLayer(MAP.layer);
   if (fit && pts.length) MAP.map.fitBounds(pts, { padding: [40, 40], maxZoom: 16 });
   var noLoc = list.length - withLoc.length;
-  var hidden = MAP.filter.stage ? 0 : S.customers.filter(function (c) {
-    if (!hiddenOnMap(c) || !hasLoc(c)) return false;
-    if (MAP.filter.type && c.LoaiKH !== MAP.filter.type) return false;
-    if (MAP.filter.staff && String(c.NhanVienPhuTrach).toLowerCase() !== MAP.filter.staff) return false;
-    return true;
-  }).length;
   $('mapInfo').innerHTML = 'Đang hiện <b>' + withLoc.length + '</b> khách có vị trí' +
-    (noLoc ? ' · <a href="#" data-act="showNoLoc">' + noLoc + ' khách chưa có vị trí</a>' : '') +
-    (hidden ? ' · <span class="muted">đã ẩn ' + hidden + ' khách ' + esc(mapHiddenStages().join(' / ')) + '</span>' : '');
+    (noLoc ? ' · <a href="#" data-act="showNoLoc">' + noLoc + ' khách chưa có vị trí</a>' : '');
 }
 function locateMe() {
   if (!MAP.map) return;
