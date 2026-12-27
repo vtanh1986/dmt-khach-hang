@@ -134,6 +134,12 @@ App gồm 2 phần:
 - Mục 1 ảnh / 1 video có từ trước: mở ra bấm **➕ Thêm ảnh / video vào mục này** → tự chuyển thành bộ, ảnh cũ là ảnh đầu tiên.
 - Dữ liệu: danh sách file trong từng mục nằm ở sheet **ThuVienTep** (app tự tạo).
 
+## Máy ảnh trong app — phóng to bằng 2 ngón tay
+- Mở / chụm 2 ngón tay trên khung máy ảnh để phóng to / thu nhỏ, dùng được cả khi chụp ảnh và khi đang quay video.
+- Nút mức zoom (1× / 2,5×…) phía trên dải ảnh: đang 1× bấm lên 2×, đang phóng to bấm về 1×.
+- Android (Chrome): dùng zoom của ống kính, tối đa theo máy (đến 10×), ảnh và video nét.
+- iPhone / máy không hỗ trợ zoom ống kính: phóng to số tối đa 4× — ảnh, video lưu đúng phần đang thấy trên màn hình.
+
 ## Ảnh, video & tài liệu của khách — thao tác nhanh
 - **Một nút "＋ Thêm ảnh / video / PDF"** thay cho các ô thêm rải rác: 📷 Chụp / quay (máy ảnh trong app, điện thoại) · 🖼️ Chọn ảnh / video từ máy (chọn lẫn nhiều file) · 📄 File PDF.
 - Chọn ảnh / video từ máy là **tải luôn**, tự vào loại **"Mái nhà / mặt bằng"** (không hỏi loại trước). Đổi loại sau khi cần.

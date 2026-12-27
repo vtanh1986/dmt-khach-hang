@@ -347,6 +347,9 @@
   .cam-top .info{flex:1;text-align:center;font-size:14px;font-weight:600;text-shadow:0 1px 2px #000}
   .cam .cb{width:42px;height:42px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:19px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
   .cam .cb.on{background:#fbbf24;color:#000}
+  .cam video#camV{transform-origin:50% 50%;will-change:transform}
+  .cam-zoom{position:absolute;left:50%;bottom:calc(196px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2;border:0;border-radius:999px;background:rgba(0,0,0,.55);color:#fbbf24;font-weight:800;font-size:14px;padding:7px 14px;min-width:58px;cursor:pointer;transition:opacity .25s}
+  .cam-zoom{color:#fff} .cam-zoom.on{color:#fbbf24}
   .cam-rec{position:absolute;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#dc2626;color:#fff;font-weight:700;border-radius:999px;padding:4px 12px;font-size:14px;z-index:2}
   .cam-bottom{position:absolute;left:0;right:0;bottom:0;padding:8px 12px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.7) 30%);z-index:2}
   .cam-strip{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;min-height:62px;scrollbar-width:none}
@@ -3763,7 +3766,7 @@ function renameFileUI(ma, id) {
    MÁY ẢNH TRONG APP (chỉ điện thoại): gạt ẢNH | VIDEO, chụp liên tục nhiều ảnh, quay video,
    bấm "Xong" là lưu luôn (loại "Mái nhà…"). Không mở được máy ảnh → dùng máy ảnh của điện thoại như cũ.
    ============================================================ */
-var CAM = { on: false, ma: '', mode: 'img', facing: 'environment', stream: null, items: [], rec: null, chunks: [], t0: 0, timer: null, torch: false, busy: false };
+var CAM = { on: false, ma: '', mode: 'img', facing: 'environment', stream: null, items: [], rec: null, chunks: [], t0: 0, timer: null, torch: false, busy: false, zoom: 1, zMin: 1, zMax: 4, zHw: false, zRaf: 0, zHide: 0, draw: 0 };
 function isPhone() {
   var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   return !!coarse && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 820;
@@ -3781,6 +3784,7 @@ function camOpen(mode) {
     '<div class="cam-top"><button class="cb" data-act="camClose" title="Đóng">✕</button><span class="info" id="camInfo"></span>' +
     '<button class="cb hidden" data-act="camTorch" id="camTorchBtn" title="Đèn">🔦</button><button class="cb" data-act="camFlip" title="Đổi camera">🔄</button></div>' +
     '<div class="cam-rec hidden" id="camRec"></div><div class="cam-msg" id="camMsg">Đang mở máy ảnh…</div>' +
+    '<button class="cam-zoom" id="camZoom" data-act="camZoomTap" title="Chụm / mở 2 ngón tay để phóng to">1×</button>' +
     '<div class="cam-bottom"><div class="cam-strip" id="camStrip"></div>' +
     '<div class="cam-mode"><button data-act="camMode" data-m="img">ẢNH</button><button data-act="camMode" data-m="video">VIDEO</button></div>' +
     '<div class="cam-row"><span></span><button class="cam-shut" id="camShut" data-act="camShut" aria-label="Chụp" disabled></button>' +
@@ -3802,7 +3806,7 @@ function camStart() {
       var m = $('camMsg'); if (m) m.classList.add('hidden');
       var tr = stream.getVideoTracks()[0], cap = tr && tr.getCapabilities ? tr.getCapabilities() : {};
       var tb = $('camTorchBtn'); if (tb) tb.classList.toggle('hidden', !cap.torch);
-      CAM.torch = false; camUi();
+      CAM.torch = false; camZoomInit(cap); camUi();
     }, function (e) {
       // Không mở được máy ảnh trong app: cho dùng máy ảnh của điện thoại (cách cũ)
       var m = $('camMsg'); if (!m) return;
@@ -3819,7 +3823,7 @@ function camStart() {
 }
 function camStopStream() {
   try { if (CAM.rec && CAM.rec.state !== 'inactive') CAM.rec.stop(); } catch (e) {}
-  clearInterval(CAM.timer);
+  clearInterval(CAM.timer); camDrawStop();
   if (CAM.stream) CAM.stream.getTracks().forEach(function (t) { t.stop(); });
   CAM.stream = null;
 }
@@ -3859,12 +3863,13 @@ function camPhoto() {
   var fromFrame = function () {
     return new Promise(function (res, rej) {
       var w = v.videoWidth, h = v.videoHeight; if (!w || !h) return rej(new Error('Máy ảnh chưa sẵn sàng'));
-      var cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(v, 0, 0, w, h);
+      var z = CAM.zHw ? 1 : CAM.zoom, cw = Math.round(w / z), ch = Math.round(h / z); // phóng to số: cắt phần giữa
+      var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; cv.getContext('2d').drawImage(v, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, cw, ch);
       cv.toBlob(function (b) { b ? res(b) : rej(new Error('Không chụp được')); }, 'image/jpeg', 0.92);
     });
   };
   // Android Chrome: chụp đủ độ phân giải của camera; nơi khác: lấy khung hình đang hiển thị
-  var p = (window.ImageCapture && tr && !CAM.torch) ? new ImageCapture(tr).takePhoto().catch(fromFrame) : fromFrame();
+  var p = (window.ImageCapture && tr && !CAM.torch && CAM.zoom <= 1.01) ? new ImageCapture(tr).takePhoto().catch(fromFrame) : fromFrame();
   p.then(function (blob) {
     if (!CAM.on) return;
     CAM.items.push({ kind: 'img', blob: blob, url: URL.createObjectURL(blob) });
@@ -3876,11 +3881,12 @@ function camRecord() {
   if (!window.MediaRecorder) { toast('Điện thoại này chưa hỗ trợ quay video trong app', 'err'); return; }
   var mime = recMime(), opts = { videoBitsPerSecond: 1200000, audioBitsPerSecond: 64000 };
   if (mime) opts.mimeType = mime;
-  try { CAM.rec = new MediaRecorder(CAM.stream, opts); } catch (e) { CAM.rec = new MediaRecorder(CAM.stream); }
+  var src = camRecStream();
+  try { CAM.rec = new MediaRecorder(src, opts); } catch (e) { CAM.rec = new MediaRecorder(src); }
   CAM.chunks = [];
   CAM.rec.ondataavailable = function (e) { if (e.data && e.data.size) CAM.chunks.push(e.data); };
   CAM.rec.onstop = function () {
-    clearInterval(CAM.timer);
+    clearInterval(CAM.timer); camDrawStop();
     var r = $('camRec'); if (r) r.classList.add('hidden');
     if (!CAM.on) return;
     var v = $('camV'), thumb = '';
@@ -3923,6 +3929,74 @@ function camTorch() {
   tr.applyConstraints({ advanced: [{ torch: CAM.torch }] }).catch(function () { CAM.torch = false; });
   var b = $('camTorchBtn'); if (b) b.classList.toggle('on', CAM.torch);
 }
+/* Phóng to / thu nhỏ bằng 2 ngón tay.
+   Máy hỗ trợ zoom thật (Android Chrome): chỉnh ống kính → ảnh, video đều nét.
+   Máy không hỗ trợ (iPhone…): phóng to số — cắt phần giữa khi chụp, quay qua khung vẽ. */
+function camZoomInit(cap) {
+  var zc = cap && cap.zoom;
+  CAM.zHw = !!(zc && zc.max > zc.min);
+  CAM.zMin = CAM.zHw ? Math.max(zc.min, 1) : 1;
+  CAM.zMax = CAM.zHw ? Math.min(zc.max, 10) : 4;
+  if (CAM.zMax <= CAM.zMin) CAM.zMax = CAM.zMin + 0.01;
+  CAM.zoom = CAM.zMin; camZoomApply(true);
+}
+function camZoomSet(z, quiet) {
+  z = Math.max(CAM.zMin, Math.min(CAM.zMax, z));
+  if (Math.abs(z - CAM.zoom) < 0.005) return;
+  CAM.zoom = z; camZoomApply(quiet);
+}
+function camZoomApply(quiet) {
+  var v = $('camV');
+  if (v) v.style.transform = (!CAM.zHw && CAM.zoom > 1.001) ? 'scale(' + CAM.zoom.toFixed(3) + ')' : '';
+  if (CAM.zHw && !CAM.zRaf) CAM.zRaf = requestAnimationFrame(function () {
+    CAM.zRaf = 0;
+    var tr = CAM.stream && CAM.stream.getVideoTracks()[0];
+    if (tr) tr.applyConstraints({ advanced: [{ zoom: CAM.zoom }] }).catch(function () {});
+  });
+  var b = $('camZoom'); if (!b) return;
+  b.textContent = (Math.round(CAM.zoom * 10) / 10).toString().replace('.', ',') + '×';
+  b.classList.toggle('on', CAM.zoom > CAM.zMin + 0.05);
+}
+// Bấm nút "2×": đang ở 1× thì lên 2×, đang phóng to thì về 1×
+function camZoomTap() { camZoomSet(CAM.zoom > CAM.zMin + 0.05 ? CAM.zMin : Math.min(2, CAM.zMax)); }
+// Video khi phóng to số: vẽ phần giữa lên khung rồi quay khung đó (kèm tiếng)
+function camRecStream() {
+  var v = $('camV');
+  if (CAM.zHw || !v || !v.videoWidth || !HTMLCanvasElement.prototype.captureStream) return CAM.stream;
+  var w = v.videoWidth, h = v.videoHeight, k = Math.min(1, 1280 / Math.max(w, h));
+  var cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+  var g = cv.getContext('2d'), out;
+  try { out = cv.captureStream(30); } catch (e) { return CAM.stream; }
+  CAM.stream.getAudioTracks().forEach(function (t) { out.addTrack(t); });
+  var draw = function () {
+    if (!CAM.draw) return;
+    var z = CAM.zoom, cw = w / z, ch = h / z;
+    try { g.drawImage(v, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, cv.width, cv.height); } catch (e) {}
+    CAM.draw = requestAnimationFrame(draw);
+  };
+  CAM.draw = requestAnimationFrame(draw); CAM.drawOut = out;
+  return out;
+}
+function camDrawStop() {
+  if (CAM.draw) { cancelAnimationFrame(CAM.draw); CAM.draw = 0; }
+  if (CAM.drawOut) { CAM.drawOut.getVideoTracks().forEach(function (t) { t.stop(); }); CAM.drawOut = null; }
+}
+(function () {
+  var p0 = 0, z0 = 1, on = false;
+  var dist = function (t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); };
+  var inCam = function (e) { var b = $('camBox'); return CAM.on && b && b.contains(e.target) && !$('camPv') && CAM.stream; };
+  document.addEventListener('touchstart', function (e) {
+    if (e.touches.length === 2 && inCam(e)) { on = true; p0 = dist(e.touches) || 1; z0 = CAM.zoom; e.preventDefault(); }
+  }, { passive: false });
+  document.addEventListener('touchmove', function (e) {
+    if (!on) return;
+    if (e.touches.length < 2) { on = false; return; }
+    e.preventDefault();
+    camZoomSet(z0 * dist(e.touches) / p0);
+  }, { passive: false });
+  document.addEventListener('touchend', function (e) { if (on && e.touches.length < 2) { on = false; camZoomApply(); } });
+  document.addEventListener('touchcancel', function () { on = false; });
+})();
 // Xong: lưu luôn — ảnh vào loại "Mái nhà…", video vào loại "Mái nhà…" (hoặc mục đầu tiên)
 function camDone() {
   if (!CAM.items.length) return;
@@ -5419,6 +5493,7 @@ var ACTIONS = {
   camClose: function () { camClose(); },
   camFlip: function () { camFlip(); },
   camTorch: function () { camTorch(); },
+  camZoomTap: function () { camZoomTap(); },
   camPrev: function (ds) { camPrev(+ds.i); },
   camPvClose: function () { camPvClose(); },
   camDel: function (ds) { camDel(+ds.i); },
