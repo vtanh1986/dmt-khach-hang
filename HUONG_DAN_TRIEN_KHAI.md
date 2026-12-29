@@ -50,7 +50,7 @@ App gồm 2 phần:
 - Chỉ chia sẻ file Google Sheet gốc cho quản lý.
 
 ## Ảnh & file PDF của khách (Google Drive)
-- Mỗi khách: **ảnh không giới hạn** (mỗi lần thêm tối đa **50 ảnh**) + **30 video** (mỗi video ≤ 90 giây, ≤ 30 MB) + **5 file PDF** (mỗi file ≤ 20 MB). Mỗi file đặt được tên / nội dung (bấm dòng tên dưới ảnh/video, hoặc nút ✏️ ở file PDF). Ảnh được nén trên điện thoại (cạnh dài 1600px) trước khi gửi.
+- Mỗi khách: **ảnh không giới hạn** (mỗi lần thêm tối đa **50 ảnh**) + **30 video** (mỗi video ≤ 90 giây, ≤ 100 MB) + **5 file PDF** (mỗi file ≤ 20 MB). Mỗi file đặt được tên / nội dung (bấm dòng tên dưới ảnh/video, hoặc nút ✏️ ở file PDF). Ảnh được nén trên điện thoại (cạnh dài 1600px) trước khi gửi.
 - File nằm trong thư mục Drive **"Solar Sông Lam – Tệp khách hàng"** của tài khoản chạy Apps Script, mỗi khách 1 thư mục con. Danh sách file ở sheet **TepDinhKem**.
 - Thay / xóa file, xóa khách → file vào **Thùng rác Google Drive**, Google tự xóa hẳn sau 30 ngày (khôi phục được trong thời gian đó).
 - Lần đầu bật tính năng: dán Code.gs mới → chọn hàm **setupFiles** → bấm **Chạy** → **Cho phép** quyền Google Drive → rồi **Triển khai → Quản lý bản triển khai → ✏️ → Phiên bản mới → Triển khai**.
@@ -58,14 +58,14 @@ App gồm 2 phần:
 
 ### Video
 - **Quay ngay trong app**: camera sau, 720p, tự dừng ở 90 giây, ~10 MB/phút. Xem lại trước khi lưu.
-- **Chọn video có sẵn**: MP4 / MOV / WebM, tối đa 30 MB và 90 giây (video từ app camera của điện thoại thường rất nặng — nên quay trong app).
+- **Chọn video có sẵn**: MP4 / MOV / WebM, tối đa 100 MB và 90 giây (video từ app camera của điện thoại thường rất nặng — nên quay trong app).
 - File > 8 MB được lưu qua Drive API (không giải mã trong bộ nhớ Apps Script); mở video/PDF lớn được tải từng phần 6 MB.
 - Sau khi dán Code.gs mới: chạy **setupFiles** một lần — nhật ký sẽ báo "✅ Tải file lớn … hoạt động".
 
 ## Thư viện (tài liệu đào tạo / tư vấn bán hàng)
 - Mục **📚 Thư viện**: mọi người xem, tải về và **📤 Gửi cho khách** (Zalo, Messenger… qua bảng chia sẻ của điện thoại). Chỉ **Quản trị** được thêm / sửa / ghim / xóa.
-- Loại tài liệu: ảnh (≤5 MB/ảnh, chọn nhiều ảnh cùng lúc), video (≤30 MB, **không giới hạn thời lượng**, chọn file hoặc quay ngay), PDF (≤20 MB), liên kết (YouTube phát ngay trong app; Google Drive, website mở tab mới).
-- Video dài / nặng hơn 30 MB: đưa lên YouTube (chế độ "Không công khai") hoặc Google Drive rồi thêm dạng **Liên kết**.
+- Loại tài liệu: ảnh (≤5 MB/ảnh, chọn nhiều ảnh cùng lúc), video (≤100 MB, **không giới hạn thời lượng**, chọn file hoặc quay ngay), PDF (≤20 MB), liên kết (YouTube phát ngay trong app; Google Drive, website mở tab mới).
+- Video dài / nặng hơn 100 MB: đưa lên YouTube (chế độ "Không công khai") hoặc Google Drive rồi thêm dạng **Liên kết**.
 - File lưu trong thư mục Drive **"Solar Sông Lam – Thư viện"**, mỗi danh mục một thư mục con. Danh sách nằm ở sheet **ThuVien** (tự tạo).
 - Sửa danh mục ở sheet **CauHinh**, dòng **DanhMucThuVien** (các mục cách nhau bằng dấu `;`).
 - Trên điện thoại: **Báo cáo** và **Quản trị** nằm trong nút **☰ Khác** ở thanh dưới.
@@ -133,6 +133,14 @@ App gồm 2 phần:
 - Quản trị: **➕ Thêm ảnh / video** vào mục bất cứ lúc nào; khi xem 1 ảnh có **⭐ Làm ảnh bìa** và **🗑️ Xóa file này**; **🗑️ Xóa cả mục** xóa hết file trong mục (file vào Thùng rác Drive, 30 ngày sau tự xóa hẳn).
 - Mục 1 ảnh / 1 video có từ trước: mở ra bấm **➕ Thêm ảnh / video vào mục này** → tự chuyển thành bộ, ảnh cũ là ảnh đầu tiên.
 - Dữ liệu: danh sách file trong từng mục nằm ở sheet **ThuVienTep** (app tự tạo).
+
+## Video đến 100 MB (khách hàng và thư viện)
+- Mỗi video tối đa **100 MB** (trước 30 MB). Video khách vẫn tối đa 90 giây; video thư viện không giới hạn thời lượng.
+- Video trên 8 MB được gửi **từng đoạn 8 MB** thẳng vào Google Drive, ô video hiện % đang tải. Rớt mạng một đoạn thì app tự gửi lại đoạn đó, không phải gửi lại từ đầu.
+- File đang tải dở nằm tạm trong thư mục **"_Đang tải lên"** (trong thư mục tệp khách hàng); tải xong tự chuyển vào thư mục khách / thư viện. File bỏ ngang quá 1 ngày được tự dọn vào Thùng rác mỗi đêm.
+- Ảnh không đổi: chọn ảnh nặng bao nhiêu cũng được, app tự nén trước khi gửi. PDF vẫn tối đa 20 MB.
+- Tải trước khi có Wi-Fi chỉ áp dụng cho video ≤ 30 MB (video lớn mở ra mới tải, để không tốn bộ nhớ máy).
+- **Cần dán Code.gs mới và triển khai phiên bản mới** (lệnh mới upStart / upChunk).
 
 ## Máy ảnh trong app — phóng to bằng 2 ngón tay
 - Mở / chụm 2 ngón tay trên khung máy ảnh để phóng to / thu nhỏ, dùng được cả khi chụp ảnh và khi đang quay video.

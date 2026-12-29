@@ -45,7 +45,7 @@ const ROLE_ADMIN = 'Quản trị';
 const ROLE_SALE = 'Nhân viên';
 // Kỹ thuật: xem toàn bộ khách (không sửa / xóa / ghi chăm sóc), được đính kèm ảnh / video / PDF; không xem Báo cáo, không được phân phụ trách
 const ROLE_TECH = 'Kỹ thuật';
-const TECH_ACTIONS = ['bootstrap', 'getCustomer', 'listFiles', 'getThumbs', 'getFile', 'getFileChunk', 'uploadFile', 'deleteFile', 'renameFile', 'setFileGroup', 'noteFiles',
+const TECH_ACTIONS = ['bootstrap', 'getCustomer', 'listFiles', 'getThumbs', 'getFile', 'getFileChunk', 'uploadFile', 'upStart', 'upChunk', 'deleteFile', 'renameFile', 'setFileGroup', 'noteFiles',
   'listLibrary', 'getLibChunk', 'getLibAlbum', 'resolveMapLink', 'logout'];
 /** Quản trị và Kỹ thuật thấy toàn bộ khách; Nhân viên chỉ thấy khách mình phụ trách */
 function seesAll_(user) { return user.role === 'admin' || user.role === 'tech'; }
@@ -474,6 +474,8 @@ function apiRun_(user, token, action, data) {
     case 'mergeCustomers': requireAdmin_(user); return mergeCustomers_(user, data.keep, data.remove);
     case 'listFiles': return listFiles_(user, data.MaKH);
     case 'uploadFile': return uploadFile_(user, data);
+    case 'upStart': return upStart_(user, data);
+    case 'upChunk': return upChunk_(user, data);
     case 'deleteFile': return deleteFile_(user, data.MaTep);
     case 'getFile': return getFile_(user, data.MaTep);
     case 'getFileChunk': return getFileChunk_(user, data.MaTep, Number(data.start) || 0, Number(data.len) || 0);
@@ -1407,7 +1409,7 @@ function escHtml_(s) {
 const MAX_IMG = 0; // 0 = không giới hạn số ảnh / khách (mỗi lần thêm tối đa 50 ảnh — giới hạn ở app)
 const MAX_PDF = 5;
 const MAX_VIDEO = 30;
-const VIDEO_MAX_BYTES = 30 * 1024 * 1024;
+const VIDEO_MAX_BYTES = 100 * 1024 * 1024;
 const FILE_RULES = {
   img: { max: MAX_IMG, label: 'ảnh', group: 'NhomAnh' },
   pdf: { max: MAX_PDF, label: 'file PDF', group: 'NhomPDF' },
@@ -1616,6 +1618,111 @@ function driveUploadB64_(folderId, name, mime, b64) {
   return JSON.parse(r.getContentText()).id;
 }
 
+/* TẢI FILE LỚN (video đến 100 MB) THEO TỪNG ĐOẠN:
+   app gửi upStart → nhiều lần upChunk (mỗi lần 8 MB, nối thẳng vào phiên tải lên của Google Drive)
+   → rồi gửi lệnh lưu như cũ kèm upId thay cho data. File nằm tạm trong thư mục "_Đang tải lên" đến khi lưu xong. */
+const UP_CHUNK = 8 * 1024 * 1024; // bội số của 256 KB (yêu cầu của Drive)
+const UP_MAX = 100 * 1024 * 1024;
+function upTmpFolder_() {
+  const root = filesRoot_(), it = root.getFoldersByName('_Đang tải lên');
+  return it.hasNext() ? it.next() : root.createFolder('_Đang tải lên');
+}
+function upGet_(user, id) {
+  const raw = CacheService.getScriptCache().get('UP_' + String(id || ''));
+  const st = raw ? JSON.parse(raw) : null;
+  if (!st || st.email !== user.email) throw new Error('Phiên tải lên đã hết hạn — vui lòng chọn lại file.');
+  return st;
+}
+function upPut_(id, st) { CacheService.getScriptCache().put('UP_' + id, JSON.stringify(st), 21600); }
+function upStart_(user, d) {
+  const size = Math.floor(Number(d.size) || 0);
+  if (size <= 0) throw new Error('File trống.');
+  if (size > UP_MAX) throw new Error('File quá lớn (tối đa 100 MB).');
+  const mime = /^(video\/[\w.+-]+|application\/pdf|image\/jpeg)$/.test(String(d.mime || '')) ? String(d.mime) : 'application/octet-stream';
+  const id = Utilities.getUuid();
+  const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id&supportsAllDrives=true', {
+    method: 'post', contentType: 'application/json; charset=UTF-8',
+    payload: JSON.stringify({ name: 'dang-tai_' + id, mimeType: mime, parents: [upTmpFolder_().getId()] }),
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(size) },
+    muteHttpExceptions: true
+  });
+  const h = r.getHeaders(), url = h.Location || h.location;
+  if (r.getResponseCode() !== 200 || !url) throw new Error('Không mở được phiên tải lên Google Drive (' + r.getResponseCode() + '). Quản trị viên kiểm tra quyền Drive (chạy lại setupFiles).');
+  upPut_(id, { url: url, size: size, email: user.email, next: 0, fileId: '' });
+  return { upId: id, chunk: UP_CHUNK };
+}
+function upChunk_(user, d) {
+  const st = upGet_(user, d.upId), start = Math.floor(Number(d.start) || 0);
+  if (st.fileId) return { next: st.size, done: true };
+  if (start !== st.next) return { next: st.next, done: false }; // gửi lại đoạn đã nhận / lệch: báo app vị trí đúng
+  const bytes = Utilities.base64Decode(String(d.data || '').replace(/\s/g, ''));
+  if (!bytes.length || (start + bytes.length < st.size && bytes.length % (256 * 1024))) throw new Error('Đoạn file không hợp lệ.');
+  const end = start + bytes.length - 1;
+  if (end >= st.size) throw new Error('Đoạn file vượt kích thước đã khai báo.');
+  const r = UrlFetchApp.fetch(st.url, {
+    method: 'put', contentType: 'application/octet-stream', payload: bytes, followRedirects: false,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'Content-Range': 'bytes ' + start + '-' + end + '/' + st.size },
+    muteHttpExceptions: true
+  });
+  const code = r.getResponseCode();
+  if (code === 200 || code === 201) {
+    st.fileId = JSON.parse(r.getContentText()).id; st.next = st.size;
+  } else if (code === 308) {
+    const h = r.getHeaders(), rg = String(h.Range || h.range || ''), m = /bytes=0-(\d+)/.exec(rg);
+    st.next = m ? Number(m[1]) + 1 : 0;
+  } else throw new Error('Google Drive chưa nhận đoạn file (' + code + '). Vui lòng thử lại.');
+  upPut_(d.upId, st);
+  return { next: st.next, done: !!st.fileId };
+}
+/** Nguồn file cho các lệnh lưu: dữ liệu base64 gửi kèm (file nhỏ) hoặc file đã tải lên theo đoạn (upId) */
+function mediaSrc_(user, d) {
+  if (d.upId) {
+    const st = upGet_(user, d.upId);
+    if (!st.fileId) throw new Error('File chưa tải lên xong — vui lòng thử lại.');
+    let head;
+    try {
+      const r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + st.fileId + '?alt=media&supportsAllDrives=true', {
+        headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Range: 'bytes=0-23' }, muteHttpExceptions: true });
+      head = r.getContent().slice(0, 24);
+    } catch (e) { head = DriveApp.getFileById(st.fileId).getBlob().getBytes().slice(0, 24); }
+    const drop = function () { trashDrive_(st.fileId); CacheService.getScriptCache().remove('UP_' + d.upId); };
+    return {
+      size: st.size, head: head, drop: drop,
+      store: function (folder, name) {
+        const f = DriveApp.getFileById(st.fileId);
+        f.moveTo(folder); f.setName(name);
+        CacheService.getScriptCache().remove('UP_' + d.upId);
+        return f;
+      }
+    };
+  }
+  const data = String(d.data || '').replace(/\s/g, '');
+  if (!data) throw new Error('Chưa có file.');
+  let head;
+  try { head = Utilities.base64Decode(data.slice(0, 24)); } catch (e) { throw new Error('Dữ liệu file bị lỗi, vui lòng chọn lại.'); }
+  const size = b64Size_(data);
+  return {
+    size: size, head: head, drop: function () {},
+    // File nhỏ: tạo thẳng; file lớn: gửi Drive API dạng base64 để không tràn bộ nhớ
+    store: function (folder, name, mime) {
+      if (size <= 8 * 1024 * 1024) return folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, name));
+      try { return DriveApp.getFileById(driveUploadB64_(folder.getId(), name, mime, data)); }
+      catch (e) {
+        if (size > 12 * 1024 * 1024) throw new Error('Không lưu được file lớn lên Google Drive. Quản trị viên kiểm tra quyền Drive (chạy lại setupFiles). Chi tiết: ' + e.message);
+        return folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, name));
+      }
+    }
+  };
+}
+/** Dọn file tải dở (bỏ ngang quá 1 ngày) — chạy cùng lịch dọn hằng đêm */
+function upCleanTmp_() {
+  try {
+    const it = filesRoot_().getFoldersByName('_Đang tải lên'); if (!it.hasNext()) return;
+    const files = it.next().getFiles(), old = Date.now() - 86400000;
+    while (files.hasNext()) { const f = files.next(); if (f.getDateCreated().getTime() < old) f.setTrashed(true); }
+  } catch (e) { /* bỏ qua */ }
+}
+
 function uploadFile_(user, d) {
   ensureCols_(SHEET.CUSTOMERS);
   ensureFilesSheet_();
@@ -1627,12 +1734,10 @@ function uploadFile_(user, d) {
   const groups = cfg[FILE_RULES[loai].group] || [];
   const nhom = groups.indexOf(d.Nhom) >= 0 ? d.Nhom : (groups[groups.length - 1] || 'Khác');
   const tieuDe = String(d.TieuDe || '').trim().slice(0, 120);
-  const data = String(d.data || '').replace(/\s/g, '');
-  if (!data) throw new Error('File trống.');
-  const size = b64Size_(data);
-  let head;
-  try { head = Utilities.base64Decode(data.slice(0, 24)); } catch (e) { throw new Error('Dữ liệu file bị lỗi, vui lòng chọn lại.'); }
+  const src = mediaSrc_(user, d);
+  const size = src.size, head = src.head;
   let mime = 'image/jpeg', ext = '.jpg';
+  try {
   if (loai === 'img' && size > IMG_MAX_BYTES) throw new Error('Ảnh quá lớn (tối đa 5 MB).');
   if (loai === 'pdf') {
     if (size > PDF_MAX_BYTES) throw new Error('File PDF quá lớn (tối đa 20 MB).');
@@ -1640,7 +1745,7 @@ function uploadFile_(user, d) {
     mime = 'application/pdf'; ext = '.pdf';
   }
   if (loai === 'video') {
-    if (size > VIDEO_MAX_BYTES) throw new Error('Video quá lớn (tối đa 30 MB).');
+    if (size > VIDEO_MAX_BYTES) throw new Error('Video quá lớn (tối đa 100 MB).');
     const isWebm = head[0] === 26 && head[1] === 69 && head[2] === -33 && head[3] === -93;         // 1A 45 DF A3
     const isMp4 = head[4] === 102 && head[5] === 116 && head[6] === 121 && head[7] === 112;       // 'ftyp'
     if (!isWebm && !isMp4) throw new Error('File không phải video (chỉ nhận MP4, MOV, WebM).');
@@ -1648,6 +1753,7 @@ function uploadFile_(user, d) {
     else if (/quicktime/i.test(d.MimeType || '')) { mime = 'video/quicktime'; ext = '.mov'; }
     else { mime = 'video/mp4'; ext = '.mp4'; }
   }
+  } catch (e) { src.drop(); throw e; }
 
   let folder;
   let lock = getLock_();
@@ -1656,17 +1762,7 @@ function uploadFile_(user, d) {
   const stamp = Utilities.formatDate(new Date(), tz_(), 'yyyyMMdd_HHmmss');
   const base = ((tieuDe || nhom) + ' ' + stamp).replace(/[\\/:*?"<>|]/g, ' ');
   const name = base + ext;
-  // File nhỏ: tạo thẳng; file lớn (PDF, video): gửi Drive API dạng base64 để không tràn bộ nhớ
-  let file;
-  if (size <= 8 * 1024 * 1024) {
-    file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, name));
-  } else {
-    try { file = DriveApp.getFileById(driveUploadB64_(folder.getId(), name, mime, data)); }
-    catch (e) {
-      if (size > 12 * 1024 * 1024) throw new Error('Không lưu được file lớn lên Google Drive. Quản trị viên kiểm tra quyền Drive (chạy lại setupFiles). Chi tiết: ' + e.message);
-      file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, name));
-    }
-  }
+  const file = src.store(folder, name, mime);
   let thumbFile = null;
   if ((loai === 'img' || loai === 'video') && d.thumb) {
     try {
@@ -1890,7 +1986,7 @@ function resolveMapLink_(url) {
 //  Quản trị viên đăng / sửa / xóa; mọi người dùng được xem, tải về, gửi cho khách.
 // ============================================================
 const LIB_ROOT_NAME = 'Solar Sông Lam – Thư viện';
-const LIB_LIMITS = { img: 5 * 1024 * 1024, pdf: 20 * 1024 * 1024, video: 30 * 1024 * 1024 };
+const LIB_LIMITS = { img: 5 * 1024 * 1024, pdf: 20 * 1024 * 1024, video: 100 * 1024 * 1024 };
 
 function ensureLibSheet_() {
   const ss = SpreadsheetApp.getActive();
@@ -1986,11 +2082,11 @@ function saveLibItem_(user, d) {
   } else if (loai === 'album') {
     // Bộ ảnh / video: tạo mục rỗng, app gửi từng file sau (addLibFile)
   } else {
-    const data = String(d.data || '').replace(/\s/g, '');
-    if (!data) throw new Error('Chưa có file.');
-    const size = b64Size_(data), head = Utilities.base64Decode(data.slice(0, 24));
-    if (size > LIB_LIMITS[loai]) throw new Error((loai === 'img' ? 'Ảnh' : loai === 'pdf' ? 'File PDF' : 'Video') + ' quá lớn (tối đa ' + Math.round(LIB_LIMITS[loai] / 1048576) + ' MB).');
+    const src = mediaSrc_(user, d);
+    const size = src.size, head = src.head;
     let mime = 'image/jpeg', ext = '.jpg';
+    try {
+    if (size > LIB_LIMITS[loai]) throw new Error((loai === 'img' ? 'Ảnh' : loai === 'pdf' ? 'File PDF' : 'Video') + ' quá lớn (tối đa ' + Math.round(LIB_LIMITS[loai] / 1048576) + ' MB).');
     if (loai === 'pdf') {
       if (!(head[0] === 37 && head[1] === 80 && head[2] === 68 && head[3] === 70)) throw new Error('File không phải PDF.');
       mime = 'application/pdf'; ext = '.pdf';
@@ -2001,10 +2097,10 @@ function saveLibItem_(user, d) {
       if (!isWebm && !isMp4) throw new Error('File không phải video (chỉ nhận MP4, MOV, WebM).');
       if (isWebm) { mime = 'video/webm'; ext = '.webm'; } else if (/quicktime/i.test(d.MimeType || '')) { mime = 'video/quicktime'; ext = '.mov'; } else { mime = 'video/mp4'; ext = '.mp4'; }
     }
+    } catch (e) { src.drop(); throw e; }
     const folder = libFolder_(cat);
     const name = (tieuDe + ' ' + Utilities.formatDate(new Date(), tz_(), 'yyyyMMdd_HHmmss')).replace(/[\\/:*?"<>|]/g, ' ') + ext;
-    if (size <= 8 * 1024 * 1024) file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, name));
-    else file = DriveApp.getFileById(driveUploadB64_(folder.getId(), name, mime, data));
+    file = src.store(folder, name, mime);
     if (d.thumb) {
       try { const tb = Utilities.base64Decode(String(d.thumb)); if (tb.length <= THUMB_MAX_BYTES) thumbFile = folder.createFile(Utilities.newBlob(tb, 'image/jpeg', 'nho_' + name + '.jpg')); } catch (e) { thumbFile = null; }
     }
@@ -2071,22 +2167,22 @@ function libFileMeta_(f) {
   return { MaTep: f.MaTep, MaTL: f.MaTL, Loai: f.Loai, TieuDe: f.TieuDe || '', MimeType: f.MimeType, KichThuoc: Number(f.KichThuoc) || 0, ThuTu: Number(f.ThuTu) || 0, NgayTao: f.NgayTao };
 }
 /** Kiểm tra + lưu 1 ảnh / video lên Drive (thư mục danh mục) → { FileId, ThumbId, MimeType, KichThuoc } */
-function libStoreMedia_(cat, title, loai, data, thumb, mimeHint) {
-  data = String(data || '').replace(/\s/g, '');
-  if (!data) throw new Error('Chưa có file.');
-  const size = b64Size_(data), head = Utilities.base64Decode(data.slice(0, 24));
-  if (size > LIB_LIMITS[loai]) throw new Error((loai === 'img' ? 'Ảnh' : 'Video') + ' quá lớn (tối đa ' + Math.round(LIB_LIMITS[loai] / 1048576) + ' MB).');
+function libStoreMedia_(user, d, cat, title, loai, thumb, mimeHint) {
+  const src = mediaSrc_(user, d);
+  const size = src.size, head = src.head;
   let mime = 'image/jpeg', ext = '.jpg';
+  try {
+  if (size > LIB_LIMITS[loai]) throw new Error((loai === 'img' ? 'Ảnh' : 'Video') + ' quá lớn (tối đa ' + Math.round(LIB_LIMITS[loai] / 1048576) + ' MB).');
   if (loai === 'video') {
     const isWebm = head[0] === 26 && head[1] === 69 && head[2] === -33 && head[3] === -93;
     const isMp4 = head[4] === 102 && head[5] === 116 && head[6] === 121 && head[7] === 112;
     if (!isWebm && !isMp4) throw new Error('File không phải video (chỉ nhận MP4, MOV, WebM).');
     if (isWebm) { mime = 'video/webm'; ext = '.webm'; } else if (/quicktime/i.test(mimeHint || '')) { mime = 'video/quicktime'; ext = '.mov'; } else { mime = 'video/mp4'; ext = '.mp4'; }
   } else if (!(head[0] === -1 && head[1] === -40)) throw new Error('File không phải ảnh JPEG.');
+  } catch (e) { src.drop(); throw e; }
   const folder = libFolder_(cat);
   const name = (String(title || 'anh') + ' ' + Utilities.formatDate(new Date(), tz_(), 'yyyyMMdd_HHmmss') + '_' + Math.floor(Math.random() * 1000)).replace(/[\\/:*?"<>|]/g, ' ') + ext;
-  const file = size <= 8 * 1024 * 1024 ? folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, name))
-    : DriveApp.getFileById(driveUploadB64_(folder.getId(), name, mime, data));
+  const file = src.store(folder, name, mime);
   let thumbId = '';
   if (thumb) {
     try { const tb = Utilities.base64Decode(String(thumb)); if (tb.length <= THUMB_MAX_BYTES) thumbId = folder.createFile(Utilities.newBlob(tb, 'image/jpeg', 'nho_' + name + '.jpg')).getId(); } catch (e) { thumbId = ''; }
@@ -2122,7 +2218,7 @@ function addLibFile_(user, d) {
   let r0 = readTable_(SHEET.LIBRARY).filter(function (x) { return x.MaTL === d.MaTL; })[0];
   if (!r0) throw new Error('Không tìm thấy mục thư viện (có thể đã bị xóa).');
   if (['album', 'img', 'video'].indexOf(r0.Loai) < 0) throw new Error('Mục này không chứa được ảnh / video.');
-  const st = libStoreMedia_(r0.DanhMuc, d.TieuDe || r0.TieuDe, loai, d.data, d.thumb, d.MimeType); // lưu Drive trước (lâu), rồi mới khóa ghi sheet
+  const st = libStoreMedia_(user, d, r0.DanhMuc, d.TieuDe || r0.TieuDe, loai, d.thumb, d.MimeType); // lưu Drive trước (lâu), rồi mới khóa ghi sheet
   const lock = getLock_();
   let res;
   try {
@@ -2634,4 +2730,4 @@ function ensurePurgeTrigger_() {
     if (!has) ScriptApp.newTrigger('autoPurgeFiles').timeBased().everyDays(1).atHour(1).create();
   } catch (e) { /* chưa cấp quyền chạy theo lịch */ }
 }
-function autoPurgeFiles() { purgeRun_('Tự động', false); }
+function autoPurgeFiles() { upCleanTmp_(); purgeRun_('Tự động', false); }
