@@ -434,7 +434,10 @@
   .vsw button{border:0;background:transparent;padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;color:#475569;cursor:pointer;font-family:inherit;white-space:nowrap}
   .vsw .deskonly{display:none} @media (min-width:900px){ .vsw .deskonly{display:inline-block} }
   .vsw button.on{background:#fff;color:var(--sun-d);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-  .list-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .list-bar{display:flex;align-items:center;gap:8px;margin-top:8px}
+  .list-bar .vsw,.list-bar #tcolsBox{flex:0 0 auto}
+  .list-bar .qchips{flex:1 1 auto;min-width:0;padding:0}
+  .list-bar #tcolsBox:empty{display:none}
   .qchips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
   .qchips::-webkit-scrollbar{display:none}
   .qchips button{flex:0 0 auto;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap}
@@ -2511,8 +2514,8 @@ function renderList() {
     '<button class="btn primary list-add" data-act="tab" data-tab="new">＋ Thêm khách hàng</button></div>' +
     '<div class="list-bar"><div class="vsw" role="tablist">' + [['cards', '▦ Thẻ'], ['board', '▥ Giai đoạn'], ['table', '☰ Bảng']].map(function (v) {
       return '<button class="' + (listView() === v[0] ? 'on' : '') + (v[0] === 'table' ? ' deskonly' : '') + '" data-act="listView" data-v="' + v[0] + '">' + v[1] + '</button>'; }).join('') + '</div>' +
-    '<span id="tcolsBox"></span></div>' +
     '<div class="qchips" id="qChips"></div>' +
+    '<span id="tcolsBox"></span></div>' +
     '<div class="frow">' +
     '<select id="fStage">' + optionsKV([['', 'Mọi giai đoạn'], ['@care', 'Đang chăm sóc (tất cả)'], ['@won', 'Đã chốt (tất cả)']].concat((S.cfg.GiaiDoan || []).map(function (x) { return [x, x]; })), f.stage) + '</select>' +
     '<select id="fType">' + options(S.cfg.LoaiKH, f.type, 'Mọi loại khách') + '</select>' +
