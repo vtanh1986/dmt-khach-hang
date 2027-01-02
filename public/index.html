@@ -177,7 +177,7 @@
   .frow select{padding:8px 10px;font-size:14px}
 
   /* Detail */
-  .actions{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 4px}
+  .actions{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin:12px 0 4px}
   .actions .btn{flex-direction:column;padding:9px 4px;font-size:12px;gap:2px}
   .actions .btn .ic{font-size:20px}
   .kv{display:grid;grid-template-columns:42% 58%;gap:6px 10px;font-size:14px}
@@ -2832,6 +2832,26 @@ function mapUrl(c) {
   var a = [c.DiaChi, c.TinhThanh].filter(Boolean).join(', ');
   return a ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a) : '';
 }
+/* Gửi vị trí khách qua Zalo: điện thoại mở bảng chia sẻ (chọn Zalo → người / nhóm);
+   máy tính: chép sẵn nội dung để dán vào Zalo. Bấm liên kết là mở Google Maps đúng điểm, chỉ đường được. */
+function locShareText(c) {
+  var link = 'https://maps.google.com/?q=' + Number(c.ViDo) + ',' + Number(c.KinhDo);
+  return ['📍 Vị trí khách: ' + custName(c),
+    c.SoDienThoai ? '📞 ' + c.SoDienThoai : '',
+    [c.DiaChi, c.TinhThanh].filter(Boolean).length ? '🏠 ' + [c.DiaChi, c.TinhThanh].filter(Boolean).join(', ') : '',
+    '🗺️ ' + link].filter(Boolean).join('\n');
+}
+function locShare(c) {
+  if (!c || !hasLoc(c)) { toast('Khách chưa có vị trí', 'err'); return; }
+  var text = locShareText(c);
+  var copy = function () {
+    var dlg = function () { appDialog({ title: '📤 Gửi vị trí', msg: 'Chép nội dung dưới đây rồi dán vào Zalo:', input: { value: text, readonly: true, multiline: true }, ok: 'Xong', cancel: null }); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(function () { toast('Đã chép vị trí — mở Zalo và dán (Ctrl+V) để gửi', 'ok'); }, dlg);
+    else dlg();
+  };
+  if (navigator.share && isPhone()) navigator.share({ title: 'Vị trí khách ' + custName(c), text: text }).catch(function (e) { if (e && e.name !== 'AbortError') copy(); });
+  else copy();
+}
 /* Nút Trước / Tiếp: đi lần lượt các khách trong danh sách vừa bấm vào (đúng thứ tự & bộ lọc lúc đó) */
 function setNav(el) {
   var box = el && el.classList && el.classList.contains('cust') ? el.parentElement : null;
@@ -3050,7 +3070,8 @@ function renderDetailInner() {
     '<div class="actions">' +
     '<a class="btn" href="tel:' + esc(digits(c.SoDienThoai)) + '" target="_top"><span class="ic">📞</span>Gọi</a>' +
     '<a class="btn" href="https://zalo.me/' + esc(zalo) + '" target="_blank" rel="noopener"><span class="ic">💬</span>Zalo</a>' +
-    (hasLoc(c) ? '<a class="btn" href="' + esc(map) + '" target="_blank" rel="noopener"><span class="ic">🗺️</span>Bản đồ</a>'
+    (hasLoc(c) ? '<a class="btn" href="' + esc(map) + '" target="_blank" rel="noopener"><span class="ic">🗺️</span>Bản đồ</a>' +
+      '<button class="btn" data-act="locShare" title="Gửi vị trí khách qua Zalo…"><span class="ic">📤</span>Gửi vị trí</button>'
       : '<button class="btn loc-cta" data-act="locPick"><span class="ic">📍</span>Lấy vị trí</button>') +
     '<button class="btn" data-act="edit"><span class="ic">✏️</span>Sửa</button></div>' +
     (hasLoc(c) ? '<div class="loc-edit"><a href="#" data-act="locPick">📍 Sửa vị trí</a></div>' : '') + '</div>' +
@@ -4863,7 +4884,8 @@ function appDialog(o) {
     var box = $('dlgBox');
     box.innerHTML = (o.title ? '<h3>' + (o.icon || '') + esc(o.title) + '</h3>' : '') +
       (o.msg ? '<div class="msg">' + esc(o.msg) + '</div>' : '') +
-      (o.input ? '<input id="dlgIn" maxlength="' + (o.input.max || 200) + '" placeholder="' + esc(o.input.placeholder || '') + '"' + (o.input.readonly ? ' readonly' : '') + '>' : '') +
+      (o.input ? (o.input.multiline ? '<textarea id="dlgIn" rows="5" style="width:100%;font:inherit;font-size:14px"' + (o.input.readonly ? ' readonly' : '') + '></textarea>'
+        : '<input id="dlgIn" maxlength="' + (o.input.max || 200) + '" placeholder="' + esc(o.input.placeholder || '') + '"' + (o.input.readonly ? ' readonly' : '') + '>') : '') +
       '<div class="acts">' + (o.cancel === null ? '' : '<button class="btn" id="dlgNo">' + esc(o.cancel || 'Hủy') + '</button>') +
       '<button class="btn ' + (o.danger ? 'danger-fill' : 'primary') + '" id="dlgOk">' + esc(o.ok || 'Đồng ý') + '</button></div>';
     var inp = $('dlgIn'); if (inp) inp.value = o.input.value || '';
@@ -5216,6 +5238,7 @@ function popupHtml(c) {
     (seesAll() ? '<div class="muted">👤 ' + esc(staffName(c.NhanVienPhuTrach)) + '</div>' : '') +
     '<div class="pop-act"><a class="btn sm" href="tel:' + esc(digits(c.SoDienThoai)) + '" target="_top">📞 Gọi</a>' +
     '<a class="btn sm" href="' + esc(dir) + '" target="_blank" rel="noopener">🧭 Chỉ đường</a>' +
+    '<button class="btn sm" data-act="locShare" data-id="' + esc(c.MaKH) + '">📤 Gửi vị trí</button>' +
     '<button class="btn sm primary" data-act="open" data-id="' + esc(c.MaKH) + '">Xem chi tiết</button></div></div>';
 }
 function drawMarkers(fit) {
@@ -5504,6 +5527,10 @@ var ACTIONS = {
   open: function (ds, el) { setNav(el); openCustomer(ds.id); },
   navPrev: function () { navGo(-1); },
   locPick: function () { locPickModal(); },
+  locShare: function (el) {
+    var id = el.dataset.id, c = id ? S.customers.filter(function (x) { return x.MaKH === id; })[0] : (S.detail && S.detail.customer);
+    locShare(c);
+  },
   locGps: function () { locGps(); },
   locMapMode: function () {
     locMode('locMapMode'); $('locPaste').classList.add('hidden'); locStop();

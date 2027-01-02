@@ -134,6 +134,12 @@ App gồm 2 phần:
 - Mục 1 ảnh / 1 video có từ trước: mở ra bấm **➕ Thêm ảnh / video vào mục này** → tự chuyển thành bộ, ảnh cũ là ảnh đầu tiên.
 - Dữ liệu: danh sách file trong từng mục nằm ở sheet **ThuVienTep** (app tự tạo).
 
+## Gửi vị trí khách qua Zalo
+- Khách đã có vị trí: trang chi tiết có nút **📤 Gửi vị trí** (cạnh nút Bản đồ); trên Bản đồ, bấm chấm khách cũng có nút này.
+- Điện thoại: mở bảng chia sẻ → chọn **Zalo** → chọn người / nhóm. Máy tính: app chép sẵn nội dung, mở Zalo và dán (Ctrl+V).
+- Nội dung gửi: tên khách, số điện thoại, địa chỉ và liên kết Google Maps — người nhận bấm là mở đúng điểm, chỉ đường được.
+- Vai trò Kỹ thuật cũng dùng được nút này.
+
 ## Video đến 100 MB (khách hàng và thư viện)
 - Mỗi video tối đa **100 MB** (trước 30 MB). Video khách vẫn tối đa 90 giây; video thư viện không giới hạn thời lượng.
 - Video trên 8 MB được gửi **từng đoạn 8 MB** thẳng vào Google Drive, ô video hiện % đang tải. Rớt mạng một đoạn thì app tự gửi lại đoạn đó, không phải gửi lại từ đầu.
