@@ -134,6 +134,12 @@ App gồm 2 phần:
 - Mục 1 ảnh / 1 video có từ trước: mở ra bấm **➕ Thêm ảnh / video vào mục này** → tự chuyển thành bộ, ảnh cũ là ảnh đầu tiên.
 - Dữ liệu: danh sách file trong từng mục nằm ở sheet **ThuVienTep** (app tự tạo).
 
+## Thư viện: thêm file PDF vào mục
+- Một mục thư viện giờ chứa được **ảnh, video và PDF** lẫn nhau. Khi thêm tài liệu mới, chọn loại **"🖼️ Ảnh / video / PDF"** rồi chọn nhiều file cùng lúc; hoặc mở mục có sẵn → **➕ Thêm ảnh / video / PDF**.
+- Mỗi PDF tối đa 20 MB. Ô PDF trong mục hiện 📄 kèm tên file; bấm vào để mở, gửi khách, tải về hoặc xóa. Ấn giữ để chọn nhiều file (cả PDF) gửi khách một lần.
+- Loại **"📄 Chỉ 1 file PDF"** vẫn dùng được như trước; mục PDF đơn cũng thêm được file khác (tự thành một bộ).
+- **Cần dán Code.gs mới và triển khai phiên bản mới.**
+
 ## Gửi vị trí khách qua Zalo
 - Khách đã có vị trí: trang chi tiết có nút **📤 Gửi vị trí** (cạnh nút Bản đồ); trên Bản đồ, bấm chấm khách cũng có nút này.
 - Điện thoại: mở bảng chia sẻ → chọn **Zalo** → chọn người / nhóm. Máy tính: app chép sẵn nội dung, mở Zalo và dán (Ctrl+V).

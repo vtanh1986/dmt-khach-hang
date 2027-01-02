@@ -115,6 +115,8 @@
   .alb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin-top:10px}
   .alb-grid .t{position:relative;aspect-ratio:1;background:#f1f5f9;border-radius:8px;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:28px}
   .alb-grid .t img{width:100%;height:100%;object-fit:cover}
+  .alb-grid .t.pdf{flex-direction:column;gap:2px;background:#fef2f2;padding:6px}
+  .alb-grid .t.pdf .nm{font-size:10.5px;line-height:1.25;color:#7f1d1d;text-align:center;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;word-break:break-word}
   .alb-grid .t .pl{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;background:rgba(15,23,42,.6);color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center}
   .alb-grid .t .cv{position:absolute;left:4px;top:4px;background:#f59e0b;color:#fff;border-radius:5px;font-size:10px;font-weight:800;padding:1px 5px}
   .alb-grid .t{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -1693,7 +1695,7 @@ function drawLib() {
   } else box.innerHTML = '<div class="lib-grid">' + list.map(card).join('') + '</div>';
 }
 function libById(id) { return (S.lib.items || []).filter(function (x) { return x.MaTL === id; })[0]; }
-function albCount(it) { return [it.nImg ? it.nImg + ' ảnh' : '', it.nVid ? it.nVid + ' video' : ''].filter(Boolean).join(' · '); }
+function albCount(it) { return [it.nImg ? it.nImg + ' ảnh' : '', it.nVid ? it.nVid + ' video' : '', it.nPdf ? it.nPdf + ' PDF' : ''].filter(Boolean).join(' · '); }
 function libPersist() { IDB.put('lib:list', { items: S.lib.items.filter(function (x) { return !x._up; }).map(function (x) { var y = Object.assign({}, x); delete y._prog; return y; }), lv: S.lib.lv }); }
 // Gửi file cho khách qua Zalo / Messenger… (bảng chia sẻ của điện thoại)
 function libShare(it, d) {
@@ -1729,7 +1731,7 @@ function libOpen(id) {
     return '<div class="lib-acts">' +
       '<button class="btn primary' + (dl ? '' : ' full') + '" data-act="libShare" data-id="' + esc(id) + '">📤 Gửi cho khách</button>' +
       (dl ? '<a class="btn" href="' + dl.url + '" download="' + esc(dl.name) + '">⬇️ Tải về</a>' : '') +
-      (admin && (it.Loai === 'img' || it.Loai === 'video') ? '<button class="btn full" data-act="libAddTo" data-id="' + esc(id) + '">➕ Thêm ảnh / video vào mục này</button>' : '') +
+      (admin && (it.Loai === 'img' || it.Loai === 'video' || it.Loai === 'pdf') ? '<button class="btn full" data-act="libAddTo" data-id="' + esc(id) + '">➕ Thêm ảnh / video / PDF vào mục này</button>' : '') +
       (admin ? '<button class="btn" data-act="libEdit" data-id="' + esc(id) + '">✏️ Sửa</button><button class="btn danger" data-act="libDel" data-id="' + esc(id) + '">🗑️ Xóa</button>' : '') + '</div>';
   };
   var head = '<div class="hd"><h2 style="font-size:17px;line-height:1.35">' + esc(it.TieuDe) + '</h2><button class="btn sm ghost" data-act="closeModal">✕</button></div>';
@@ -1764,7 +1766,7 @@ function libForm(it) {
     '<div><label for="lbT">Tiêu đề *</label><input id="lbT" maxlength="150" value="' + esc(it ? it.TieuDe : '') + '" placeholder="vd: Hướng dẫn lắp inverter Huawei"></div>' +
     '<div style="margin-top:8px"><label for="lbD">Mô tả</label><textarea id="lbD" rows="3" maxlength="1000" placeholder="Nội dung chính, khi nào dùng…">' + esc(it ? it.MoTa : '') + '</textarea></div>' +
     '<div class="row" style="gap:8px;margin-top:8px"><div style="flex:1"><label for="lbC">Danh mục</label><select id="lbC">' + optionsKV(cats.map(function (c) { return [c, c]; }), it ? it.DanhMuc : cats[0]) + '</select></div>' +
-    (edit ? '' : '<div style="flex:1"><label for="lbL">Loại</label><select id="lbL">' + optionsKV([['media', '🖼️ Ảnh / video'], ['pdf', '📄 PDF'], ['link', '🔗 Liên kết']], 'media') + '</select></div>') + '</div>' +
+    (edit ? '' : '<div style="flex:1"><label for="lbL">Loại</label><select id="lbL">' + optionsKV([['media', '🖼️ Ảnh / video / PDF'], ['pdf', '📄 Chỉ 1 file PDF'], ['link', '🔗 Liên kết']], 'media') + '</select></div>') + '</div>' +
     '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:600"><input type="checkbox" id="lbG" style="width:auto"' + (it && it.Ghim ? ' checked' : '') + '> 📌 Ghim lên đầu thư viện</label>' +
     '<div id="lbSrc" style="margin-top:10px"></div>' +
     '<div class="row" style="margin-top:12px;gap:8px"><button class="btn block" data-act="closeModal">Hủy</button>' +
@@ -1772,9 +1774,9 @@ function libForm(it) {
   var drawSrc = function () {
     var t = edit ? it.Loai : $('lbL').value, el = $('lbSrc');
     if (t === 'link') el.innerHTML = '<label for="lbU">Liên kết (YouTube, Google Drive, website…)</label><input id="lbU" placeholder="https://…" value="' + esc(it ? it.Link : '') + '">';
-    else if (edit) el.innerHTML = '<div class="small muted">' + (it.Loai === 'album' || it.Loai === 'img' || it.Loai === 'video' ? 'Thêm / xóa ảnh, video: mở mục này rồi bấm <b>➕ Thêm ảnh / video</b> hoặc xóa từng file.' : 'Muốn đổi file: xóa tài liệu này rồi thêm lại.') + '</div>';
-    else if (t === 'media') el.innerHTML = '<label>Ảnh / video — chọn được nhiều file, tất cả nằm chung trong mục này (tối đa ' + LIB_BATCH + ' file / lần)</label><input type="file" id="lbF" accept="image/*,video/*" multiple>' +
-      '<div class="small muted" style="margin-top:6px">Ảnh tự nén trước khi gửi. Mỗi video tối đa 100 MB — video dài hãy đưa lên YouTube / Drive rồi thêm dạng <b>Liên kết</b>.</div>' +
+    else if (edit) el.innerHTML = '<div class="small muted">' + (it.Loai === 'album' || it.Loai === 'img' || it.Loai === 'video' || it.Loai === 'pdf' ? 'Thêm / xóa ảnh, video, PDF: mở mục này rồi bấm <b>➕ Thêm ảnh / video / PDF</b> hoặc xóa từng file.' : 'Muốn đổi file: xóa tài liệu này rồi thêm lại.') + '</div>';
+    else if (t === 'media') el.innerHTML = '<label>Ảnh / video / PDF — chọn được nhiều file, tất cả nằm chung trong mục này (tối đa ' + LIB_BATCH + ' file / lần)</label><input type="file" id="lbF" accept="image/*,video/*,application/pdf,.pdf" multiple>' +
+      '<div class="small muted" style="margin-top:6px">Ảnh tự nén trước khi gửi. Mỗi PDF tối đa 20 MB. Mỗi video tối đa 100 MB — video dài hãy đưa lên YouTube / Drive rồi thêm dạng <b>Liên kết</b>.</div>' +
       (navigator.mediaDevices && window.MediaRecorder ? '<button class="btn block" style="margin-top:8px" data-act="libRec">🎥 Quay video ngay</button>' : '');
     else if (t === 'pdf') el.innerHTML = '<label>File PDF (tối đa 20 MB)</label><input type="file" id="lbF" accept="application/pdf,.pdf">';
     else el.innerHTML = '<label>Video (tối đa 100 MB, không giới hạn thời lượng)</label><input type="file" id="lbF" accept="video/*">' +
@@ -1809,7 +1811,7 @@ function libSave(id) {
   if (t === 'media') {
     var ok = libPickCheck(files, LIB_BATCH); if (!ok) return;
     closeModal();
-    var tmp = { MaTL: 'UP' + (++upSeq), TieuDe: f.TieuDe, DanhMuc: f.DanhMuc, Loai: 'album', Ghim: f.Ghim, NgayTao: '', thumb: '', nImg: 0, nVid: 0, _up: true };
+    var tmp = { MaTL: 'UP' + (++upSeq), TieuDe: f.TieuDe, DanhMuc: f.DanhMuc, Loai: 'album', Ghim: f.Ghim, NgayTao: '', thumb: '', nImg: 0, nVid: 0, nPdf: 0, _up: true };
     S.lib.items = [tmp].concat(S.lib.items || []); if (S.tab === 'lib' && !S.view) drawLib();
     call('saveLibItem', Object.assign({}, f, { Loai: 'album' }), { silent: true }).then(function (res) {
       var item = res.item;
@@ -1897,13 +1899,15 @@ function libDelete(id) {
 var LIB_BATCH = 50;
 S.lib.album = {};      // MaTL → { files, lv }
 S.albView = null;      // { id, idx } đang xem bộ / file trong bộ
-// Lọc file chọn: chỉ ảnh / video, video ≤ 100 MB, tối đa n file
+// Lọc file chọn: ảnh / video / PDF, video ≤ 100 MB, PDF ≤ 20 MB, tối đa n file
+function isPdfFile(f) { return f.type === 'application/pdf' || /\.pdf$/i.test(f.name); }
 function libPickCheck(files, n) {
   var ok = [], bad = [];
   files.forEach(function (f) {
-    if (/^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.name)) ok.push(f);
+    if (isPdfFile(f)) { if (f.size > PDF_MAX) bad.push(f.name + ' (' + fmtSize(f.size) + ' > 20 MB)'); else ok.push(f); }
+    else if (/^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.name)) ok.push(f);
     else if (/^video\//.test(f.type) || /\.(mp4|mov|webm|m4v)$/i.test(f.name)) { if (f.size > VIDEO_MAX) bad.push(f.name + ' (' + fmtSize(f.size) + ' > 100 MB)'); else ok.push(f); }
-    else bad.push(f.name + ' (không phải ảnh / video)');
+    else bad.push(f.name + ' (không phải ảnh / video / PDF)');
   });
   if (ok.length > n) { toast('Mỗi lần thêm tối đa ' + n + ' file — đã lấy ' + n + ' file đầu', 'err'); ok = ok.slice(0, n); }
   if (bad.length) toast('Bỏ qua: ' + bad.slice(0, 3).join(', ') + (bad.length > 3 ? '… (+' + (bad.length - 3) + ')' : ''), 'err');
@@ -1917,6 +1921,11 @@ function libAddFiles(id, files) {
   redraw();
   var queue = files.slice(), running = 0;
   var prep = function (file) {
+    if (isPdfFile(file)) {
+      var ten = String(file.name || '').replace(/\.pdf$/i, '').slice(0, 150);
+      if (file.size > UP_BIG) return upBig(file, 'application/pdf').then(function (upId) { return { Loai: 'pdf', MimeType: 'application/pdf', upId: upId, TieuDe: ten }; });
+      return blobB64(file).then(function (b64) { return { Loai: 'pdf', MimeType: 'application/pdf', data: b64, TieuDe: ten }; });
+    }
     if (/^video\//.test(file.type) || /\.(mp4|mov|webm|m4v)$/i.test(file.name)) {
       return videoInfo(file).then(function (info) {
         var th = info.thumb ? info.thumb.split(',')[1] : '';
@@ -1939,7 +1948,7 @@ function libAddFiles(id, files) {
       running++;
       (function (file) {
         prep(file).then(function (d) {
-          return call('addLibFile', { MaTL: id, Loai: d.Loai, MimeType: d.MimeType, data: d.data, upId: d.upId, thumb: d.thumb }, { silent: true }).then(function (res) {
+          return call('addLibFile', { MaTL: id, Loai: d.Loai, MimeType: d.MimeType, data: d.data, upId: d.upId, thumb: d.thumb, TieuDe: d.TieuDe || '' }, { silent: true }).then(function (res) {
             var cur = libById(id);
             if (cur) { var th = cur.thumb; Object.assign(cur, res.item); cur.thumb = res.cover && res.file.thumb ? res.file.thumb : th; cur._prog = P; }
             var A = S.lib.album[id];
@@ -1954,7 +1963,7 @@ function libAddFiles(id, files) {
             libPersist();
             var okN = P.total - P.fail;
             if (P.fail) toast((okN ? 'Đã thêm ' + okN + ' file. ' : '') + P.fail + ' file chưa thêm được: ' + P.err, 'err');
-            else toast('Đã thêm ' + okN + ' ảnh / video vào "' + (cur ? cur.TieuDe : '') + '"', 'ok');
+            else toast('Đã thêm ' + okN + ' file vào "' + (cur ? cur.TieuDe : '') + '"', 'ok');
             if (S.albView && S.albView.id === id && S.albView.idx == null) { if (!S.lib.album[id]) albLoad(id); else albDraw(); }
           }
           redraw(); next();
@@ -1966,7 +1975,7 @@ function libAddFiles(id, files) {
 }
 function libAddPick(id) { // chọn file từ máy rồi thêm vào mục
   var inp = document.createElement('input');
-  inp.type = 'file'; inp.accept = 'image/*,video/*'; inp.multiple = true;
+  inp.type = 'file'; inp.accept = 'image/*,video/*,application/pdf,.pdf'; inp.multiple = true;
   inp.onchange = function () {
     var ok = libPickCheck(Array.prototype.slice.call(inp.files || []), LIB_BATCH); if (!ok) return;
     libAddFiles(id, ok);
@@ -2038,7 +2047,7 @@ function albDraw() {
   // Hàng nút trên lưới: Chọn ảnh để gửi (+ Thêm ảnh cho quản trị); đang chọn: thanh dưới có Gửi (N)
   var top = $('albTop');
   if (top) top.innerHTML = sel ? '<div class="muted small" style="margin:4px 0">Chạm thêm ảnh / video để chọn, rồi bấm <b>📤 Gửi</b> ở dưới.</div>' :
-    (admin ? '<div class="lib-acts" style="margin-top:4px"><button class="btn primary full" data-act="libAddTo" data-id="' + esc(V.id) + '">➕ Thêm ảnh / video</button></div>' : '') +
+    (admin ? '<div class="lib-acts" style="margin-top:4px"><button class="btn primary full" data-act="libAddTo" data-id="' + esc(V.id) + '">➕ Thêm ảnh / video / PDF</button></div>' : '') +
     (A.files.length ? '<div class="muted small" style="margin:6px 0 0">💡 Ấn giữ 1 ảnh để chọn nhiều ảnh gửi khách</div>' : '');
   var adm = $('albAdm'); if (adm) adm.style.display = sel ? 'none' : '';
   var pk = $('albPick');
@@ -2050,11 +2059,13 @@ function albDraw() {
   }
   g.innerHTML = A.files.map(function (f, i) {
     var on = sel && sel.indexOf(f.MaTep) >= 0;
+    if (f.Loai === 'pdf') return '<div class="t pdf' + (on ? ' sel' : '') + '" data-act="albFile" data-i="' + i + '">📄<span class="nm">' + esc(f.TieuDe || 'PDF') + '</span>' +
+      (sel ? '<span class="ck">' + (on ? '✓' : '') + '</span>' : '') + '</div>';
     return '<div class="t' + (on ? ' sel' : '') + '" data-act="albFile" data-i="' + i + '">' + (f.thumb ? '<img src="' + f.thumb + '" alt="" loading="lazy">' : (f.Loai === 'video' ? '🎥' : '🖼️')) +
       (f.Loai === 'video' ? '<span class="pl">▶</span>' : '') + (cover && f.thumb === cover && !sel ? '<span class="cv">BÌA</span>' : '') +
       (sel ? '<span class="ck">' + (on ? '✓' : '') + '</span>' : '') + '</div>';
   }).join('') + (it._prog ? '<div class="t pend">⏳ Đang tải lên<br>' + it._prog.done + '/' + it._prog.total + '</div>' : '') +
-    (!A.files.length && !it._prog ? '<div class="empty" style="grid-column:1/-1">Mục này chưa có ảnh / video.' + (S.user.role === 'admin' ? ' Bấm <b>➕ Thêm ảnh / video</b>.' : '') + '</div>' : '');
+    (!A.files.length && !it._prog ? '<div class="empty" style="grid-column:1/-1">Mục này chưa có file.' + (S.user.role === 'admin' ? ' Bấm <b>➕ Thêm ảnh / video / PDF</b>.' : '') + '</div>' : '');
 }
 /* Chọn nhiều ảnh / video trong bộ để gửi khách 1 lần (Zalo, Messenger…) */
 function albTap(i) {
@@ -2114,8 +2125,9 @@ function albSend() {
       fullLoad(albFileObj(id, f), 'TF:' + f.MaTep).then(function (d) {
         var mime = d.mime || f.MimeType, bin = atob(d.data), arr = new Uint8Array(bin.length);
         for (var k = 0; k < bin.length; k++) arr[k] = bin.charCodeAt(k);
-        var ext = f.Loai === 'video' ? (/webm/.test(mime) ? '.webm' : /quicktime/.test(mime) ? '.mov' : '.mp4') : '.jpg';
-        out.push(new File([arr], String(it.TieuDe).replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60) + ' ' + no + ext, { type: mime }));
+        var ext = f.Loai === 'pdf' ? '.pdf' : f.Loai === 'video' ? (/webm/.test(mime) ? '.webm' : /quicktime/.test(mime) ? '.mov' : '.mp4') : '.jpg';
+        var base = f.Loai === 'pdf' && f.TieuDe ? String(f.TieuDe) : String(it.TieuDe) + ' ' + no;
+        out.push(new File([arr], base.replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 80) + ext, { type: mime }));
         i++; step();
       }, function (e) { btn('📤 Gửi ' + files.length + ' file cho khách'); toast('Không tải được file ' + no + ': ' + fileErr(e), 'err'); });
     };
@@ -2141,20 +2153,21 @@ function albFile(i) {
     '<span class="c">' + (i + 1) + ' / ' + n + '</span>' + (n > 1 ? '<button class="btn sm" data-act="albNav" data-d="1">›</button>' : '') + '</div>';
   var acts = function (dl) {
     var cov = admin && f.thumb && f.thumb !== it.thumb;
-    return '<div class="lib-acts"><button class="btn primary' + (dl ? '' : ' full') + '" data-act="albShareOne">📤 Gửi ' + (f.Loai === 'video' ? 'video' : 'ảnh') + ' này</button>' +
+    return '<div class="lib-acts"><button class="btn primary' + (dl ? '' : ' full') + '" data-act="albShareOne">📤 Gửi ' + (f.Loai === 'video' ? 'video' : f.Loai === 'pdf' ? 'file PDF' : 'ảnh') + ' này</button>' +
       (dl ? '<a class="btn" href="' + dl.url + '" download="' + esc(dl.name) + '">⬇️ Tải về</a>' : '') +
       (cov ? '<button class="btn" data-act="albCover">⭐ Làm ảnh bìa</button>' : '') +
       (admin ? '<button class="btn danger' + (cov ? '' : ' full') + '" data-act="albDel">🗑️ Xóa file này</button>' : '') + '</div>';
   };
-  openModal(head + thumbPreview(f.thumb, f.Loai === 'video') + acts(null));
+  openModal(head + (f.Loai === 'pdf' ? '<div class="empty">📄 ' + esc(f.TieuDe || 'PDF') + '<br>⏳ Đang mở… <span id="vwPctDl"></span></div>' : thumbPreview(f.thumb, f.Loai === 'video')) + acts(null));
   fullLoad(albFileObj(id, f), 'TF:' + f.MaTep, function (p) { var el = $('vwPctDl'); if (el && token === S.viewTok) el.textContent = p + '%'; }).then(function (d) {
     if (token !== S.viewTok || $('modal').classList.contains('hidden')) return;
     S.albView.d = d;
     var mime = d.mime || f.MimeType, bin = atob(d.data), arr = new Uint8Array(bin.length);
     for (var k = 0; k < bin.length; k++) arr[k] = bin.charCodeAt(k);
     var url = URL.createObjectURL(new Blob([arr], { type: mime }));
-    var name = ((it.TieuDe || 'anh') + ' ' + (i + 1)).replace(/[\\/:*?"<>|]/g, ' ') + (f.Loai === 'video' ? (/webm/.test(mime) ? '.webm' : /quicktime/.test(mime) ? '.mov' : '.mp4') : '.jpg');
-    var body = f.Loai === 'video' ? '<div class="rec"><video controls playsinline src="' + url + '"></video></div>'
+    var name = (f.Loai === 'pdf' && f.TieuDe ? String(f.TieuDe) : (it.TieuDe || 'anh') + ' ' + (i + 1)).replace(/[\\/:*?"<>|]/g, ' ') + (f.Loai === 'pdf' ? '.pdf' : f.Loai === 'video' ? (/webm/.test(mime) ? '.webm' : /quicktime/.test(mime) ? '.mov' : '.mp4') : '.jpg');
+    var body = f.Loai === 'pdf' ? '<div class="empty" style="padding:14px 0 6px">📄 <b>' + esc(f.TieuDe || 'File PDF') + '</b>' + (f.KichThuoc ? ' · ' + fmtSize(f.KichThuoc) : '') + '</div><a class="btn primary block" href="' + url + '" target="_blank" rel="noopener">📄 Mở file PDF</a>'
+      : f.Loai === 'video' ? '<div class="rec"><video controls playsinline src="' + url + '"></video></div>'
       : '<div class="viewer" id="vwBox"><img id="vwImg" src="' + url + '" alt=""></div>' +
         '<div class="zbar"><button class="btn sm" data-act="zoomOut">➖</button><span class="pct" id="vwPct">Vừa</span><button class="btn sm" data-act="zoomIn">➕</button><button class="btn sm" data-act="zoomFit">⤢ Vừa</button><button class="btn sm" data-act="zoomFull">⛶</button><button class="btn sm" data-act="vwRotate" title="Xoay 90°">↻ 90°</button></div>';
     openModal(head + body + acts({ url: url, name: name }));
@@ -2166,22 +2179,23 @@ function albFile(i) {
 function albShareOne() {
   var V = S.albView; if (!V || V.idx == null || !V.d) return;
   var it = libById(V.id), f = S.lib.album[V.id].files[V.idx];
-  shareFile((it ? it.TieuDe : 'anh') + ' ' + (V.idx + 1), V.d.mime || f.MimeType, V.d.data);
+  shareFile(f.Loai === 'pdf' && f.TieuDe ? f.TieuDe : (it ? it.TieuDe : 'anh') + ' ' + (V.idx + 1), V.d.mime || f.MimeType, V.d.data);
 }
 function albDel() {
   var V = S.albView; if (!V || V.idx == null) return;
   var id = V.id, A = S.lib.album[id], f = A.files[V.idx], it = libById(id);
-  appConfirm('File vào Thùng rác Google Drive và tự xóa hẳn sau 30 ngày.', { title: 'Xóa ' + (f.Loai === 'video' ? 'video' : 'ảnh') + ' này khỏi mục?', icon: '🗑️ ', ok: 'Xóa', danger: true }).then(function (yes) {
+  var cntK = f.Loai === 'video' ? 'nVid' : f.Loai === 'pdf' ? 'nPdf' : 'nImg';
+  appConfirm('File vào Thùng rác Google Drive và tự xóa hẳn sau 30 ngày.', { title: 'Xóa ' + (f.Loai === 'video' ? 'video' : f.Loai === 'pdf' ? 'file PDF' : 'ảnh') + ' này khỏi mục?', icon: '🗑️ ', ok: 'Xóa', danger: true }).then(function (yes) {
     if (!yes) return;
     var at = V.idx;
     A.files.splice(at, 1);
-    if (it) { if (f.Loai === 'video') it.nVid = Math.max(0, (it.nVid || 0) - 1); else it.nImg = Math.max(0, (it.nImg || 0) - 1); it.KichThuoc = Math.max(0, (it.KichThuoc || 0) - (f.KichThuoc || 0)); }
+    if (it) { it[cntK] = Math.max(0, (it[cntK] || 0) - 1); it.KichThuoc = Math.max(0, (it.KichThuoc || 0) - (f.KichThuoc || 0)); }
     if (A.files.length) albFile(Math.min(at, A.files.length - 1)); else libAlbumOpen(id);
     call('deleteLibFile', { MaTep: f.MaTep }, { silent: true }).then(function (res) {
       fullDel('TF:' + f.MaTep); albPersist(id); toast('Đã xóa', 'ok');
       if (res.coverChanged) { if (it) it.thumb = (A.files.filter(function (x) { return x.thumb && x.Loai !== 'video'; })[0] || A.files.filter(function (x) { return x.thumb; })[0] || {}).thumb || ''; }
       libPersist(); if (S.tab === 'lib' && !S.view) drawLib();
-    }, function (e) { A.files.splice(at, 0, f); if (it) { if (f.Loai === 'video') it.nVid++; else it.nImg++; } toast('Chưa xóa được: ' + errMsg(e), 'err'); if (S.albView && S.albView.idx == null) albDraw(); });
+    }, function (e) { A.files.splice(at, 0, f); if (it) it[cntK] = (it[cntK] || 0) + 1; toast('Chưa xóa được: ' + errMsg(e), 'err'); if (S.albView && S.albView.idx == null) albDraw(); });
   });
 }
 function albCover() {

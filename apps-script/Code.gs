@@ -2025,7 +2025,7 @@ function listLibrary_(user) {
     readCols_(SHEET.LIBFILES, ['MaTL', 'Loai']).forEach(function (f) {
       if (!f.MaTL) return;
       const c = cnt[f.MaTL] = cnt[f.MaTL] || { img: 0, video: 0 };
-      if (f.Loai === 'video') c.video++; else c.img++;
+      if (f.Loai === 'video') c.video++; else if (f.Loai === 'pdf') c.pdf = (c.pdf || 0) + 1; else c.img++;
     });
   }
   const cache = CacheService.getScriptCache();
@@ -2036,7 +2036,7 @@ function listLibrary_(user) {
   const libGot = driveThumbs_(rows.filter(function (r) { return r.ThumbId && !hit['TL_' + r.MaTL]; }).map(function (r) { return r.ThumbId; })); // đọc song song
   const items = rows.map(function (r) {
     const m = libMeta_(r);
-    if (r.Loai === 'album') { const c = cnt[r.MaTL] || { img: 0, video: 0 }; m.nImg = c.img; m.nVid = c.video; }
+    if (r.Loai === 'album') { const c = cnt[r.MaTL] || { img: 0, video: 0 }; m.nImg = c.img; m.nVid = c.video; m.nPdf = c.pdf || 0; }
     m.thumb = '';
     if (r.ThumbId) {
       m.thumb = hit['TL_' + r.MaTL] || '';
@@ -2113,7 +2113,7 @@ function saveLibItem_(user, d) {
     libBump_();
   } finally { lock.releaseLock(); }
   const m = libMeta_(row);
-  if (loai === 'album') { m.nImg = 0; m.nVid = 0; }
+  if (loai === 'album') { m.nImg = 0; m.nVid = 0; m.nPdf = 0; }
   m.thumb = thumbFile && d.thumb ? 'data:image/jpeg;base64,' + d.thumb : '';
   if (m.thumb && m.thumb.length < 95000) { try { CacheService.getScriptCache().put('TL_' + row.MaTL, m.thumb, THUMB_TTL); } catch (e) { /* bỏ qua */ } }
   return { item: m };
@@ -2172,8 +2172,11 @@ function libStoreMedia_(user, d, cat, title, loai, thumb, mimeHint) {
   const size = src.size, head = src.head;
   let mime = 'image/jpeg', ext = '.jpg';
   try {
-  if (size > LIB_LIMITS[loai]) throw new Error((loai === 'img' ? 'Ảnh' : 'Video') + ' quá lớn (tối đa ' + Math.round(LIB_LIMITS[loai] / 1048576) + ' MB).');
-  if (loai === 'video') {
+  if (size > LIB_LIMITS[loai]) throw new Error((loai === 'img' ? 'Ảnh' : loai === 'pdf' ? 'File PDF' : 'Video') + ' quá lớn (tối đa ' + Math.round(LIB_LIMITS[loai] / 1048576) + ' MB).');
+  if (loai === 'pdf') {
+    if (!(head[0] === 37 && head[1] === 80 && head[2] === 68 && head[3] === 70)) throw new Error('File không phải PDF.');
+    mime = 'application/pdf'; ext = '.pdf';
+  } else if (loai === 'video') {
     const isWebm = head[0] === 26 && head[1] === 69 && head[2] === -33 && head[3] === -93;
     const isMp4 = head[4] === 102 && head[5] === 116 && head[6] === 121 && head[7] === 112;
     if (!isWebm && !isMp4) throw new Error('File không phải video (chỉ nhận MP4, MOV, WebM).');
@@ -2214,10 +2217,10 @@ function getLibAlbum_(user, maTL) {
 /** Thêm 1 ảnh / video vào mục. Mục 1 ảnh / 1 video cũ được chuyển thành bộ (file cũ thành file đầu tiên). */
 function addLibFile_(user, d) {
   ensureLibSheet_(); ensureLibFilesSheet_();
-  const loai = d.Loai === 'video' ? 'video' : 'img';
+  const loai = d.Loai === 'video' ? 'video' : d.Loai === 'pdf' ? 'pdf' : 'img';
   let r0 = readTable_(SHEET.LIBRARY).filter(function (x) { return x.MaTL === d.MaTL; })[0];
   if (!r0) throw new Error('Không tìm thấy mục thư viện (có thể đã bị xóa).');
-  if (['album', 'img', 'video'].indexOf(r0.Loai) < 0) throw new Error('Mục này không chứa được ảnh / video.');
+  if (['album', 'img', 'video', 'pdf'].indexOf(r0.Loai) < 0) throw new Error('Mục này không chứa được ảnh / video / PDF.');
   const st = libStoreMedia_(user, d, r0.DanhMuc, d.TieuDe || r0.TieuDe, loai, d.thumb, d.MimeType); // lưu Drive trước (lâu), rồi mới khóa ghi sheet
   const lock = getLock_();
   let res;
@@ -2243,7 +2246,8 @@ function addLibFile_(user, d) {
     libBump_();
     const all = kids.concat(r.Loai !== 'album' ? [{ Loai: r.Loai }] : []).concat([row]);
     const item = libMeta_(Object.assign({}, r, upd));
-    item.nImg = all.filter(function (f) { return f.Loai !== 'video'; }).length; item.nVid = all.length - item.nImg;
+    item.nVid = all.filter(function (f) { return f.Loai === 'video'; }).length; item.nPdf = all.filter(function (f) { return f.Loai === 'pdf'; }).length;
+    item.nImg = all.length - item.nVid - item.nPdf;
     res = { file: libFileMeta_(row), item: item, cover: !!upd.ThumbId, converted: r.Loai !== 'album' };
   } finally { lock.releaseLock(); }
   if (d.thumb) {
