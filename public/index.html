@@ -5541,8 +5541,8 @@ var ACTIONS = {
   open: function (ds, el) { setNav(el); openCustomer(ds.id); },
   navPrev: function () { navGo(-1); },
   locPick: function () { locPickModal(); },
-  locShare: function (el) {
-    var id = el.dataset.id, c = id ? S.customers.filter(function (x) { return x.MaKH === id; })[0] : (S.detail && S.detail.customer);
+  locShare: function (ds) {
+    var id = ds.id, c = id ? S.customers.filter(function (x) { return x.MaKH === id; })[0] : (S.detail && S.detail.customer);
     locShare(c);
   },
   locGps: function () { locGps(); },
